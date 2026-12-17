@@ -1,0 +1,73 @@
+import * as T from 'three';
+import { scene, camera, V } from './core';
+function shaft(r: number, end: number, len: number, alpha: number) {
+    const geo = new T.CylinderGeometry(r, end, len, 28, 1, true);
+    geo.translate(0, -len / 2, 0);
+    const mat = new T.ShaderMaterial({
+        transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+        uniforms: { opacity: { value: alpha } },
+        vertexShader: `varying float density; void main(){
+ vec3 p=(modelViewMatrix*vec4(position,1.)).xyz;
+ density=pow(abs(dot(normalize(normalMatrix*normal),normalize(p))),.72)*uv.y*(1.-smoothstep(.87,1.,uv.y));
+ gl_Position=projectionMatrix*vec4(p,1.);}`,
+        fragmentShader: `varying float density;uniform float opacity;void main(){gl_FragColor=vec4(.78,.88,1.,density*opacity);}`
+    });
+    const m = new T.Mesh(geo, mat);
+    scene.add(m);
+    return m;
+}
+const dust = new T.Group();
+scene.add(dust);
+for (const [x, y, z] of [[0, 5.98, 9], [-4.5, 2.17, 3], [4.5, 2.17, 3], [-4.5, 5.17, 3], [4.5, 5.17, 3]]) {
+    const origin = new V(x, y, z), axis = new V(-.24, -1, .74).normalize();
+    const beam = shaft(.63, 1.24, 3.55, .085);
+    beam.position.copy(origin);
+    beam.quaternion.setFromUnitVectors(new V(0, -1, 0), axis);
+    const pts = Array.from({ length: 155 }, () => origin.clone().addScaledVector(axis, Math.random() * 2.5).add(new V(Math.random() - .5, -Math.random() * .44, Math.random() - .5)));
+    dust.add(new T.Points(new T.BufferGeometry().setFromPoints(pts), new T.PointsMaterial({ color: 0xe1e6d9, transparent: true, opacity: .46, size: .009, depthWrite: false })));
+}
+const lamp = new T.SpotLight(0xfff6de, 68, 18, .29, .66, 1.7), cone = shaft(.022, 2.3, 8, .065);
+lamp.castShadow = true;
+lamp.shadow.mapSize.set(1024, 1024);
+lamp.shadow.bias = -.00025;
+lamp.shadow.normalBias = .012;
+scene.add(lamp, lamp.target);
+lamp.visible = cone.visible = false;
+export function toggle() { lamp.visible = cone.visible = !lamp.visible; }
+let time = 0;
+export function light(dt: number, anchor: T.Vector3, tuck: number, limit: number) {
+    time += dt;
+    dust.position.set(.09 * Math.sin(time * .5), .11 * Math.sin(time * .36), .05 * Math.cos(time));
+    if (!lamp.visible)
+        return;
+    const d = new V(0, tuck * .95, -1).normalize().applyQuaternion(camera.quaternion);
+    lamp.position.copy(anchor);
+    lamp.target.position.copy(anchor).add(d);
+    cone.position.copy(anchor);
+    cone.quaternion.setFromUnitVectors(new V(0, -1, 0), d);
+    cone.scale.setScalar(Math.min(1, limit / 8));
+}
+// Cloud layers projected onto a distant hemisphere.
+const sky = new T.Mesh(new T.SphereGeometry(155, 32, 16), new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false,
+    vertexShader: `varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec3 direction;
+ float hash(vec2 a){return fract(sin(dot(a,vec2(37.3,73.1)))*37179.8);}
+ float cloud(vec2 p){
+ vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);
+ return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
+ }
+ void main(){
+ vec3 d=normalize(direction);vec2 p=d.xz*3./max(.08,d.y+.12);
+ float cover=.52*cloud(p)+.28*cloud(2.4*p)+.14*cloud(5.2*p)+.06*cloud(p*15.);
+ vec3 sky=mix(vec3(.12,.16,.19),vec3(.66,.70,.71),cover);
+ gl_FragColor=vec4(mix(vec3(.25,.305,.334),sky,smoothstep(.0,.3,d.y)),1.);
+ }`
+}));
+sky.renderOrder = -1;
+scene.add(sky);
+for (const [x, y, z] of [[0, 5.4, 9], [4.5, 2, 3.45], [-4.5, 2, 3.45], [-4.5, 5, 3.45], [4.5, 5, 3.45]]) {
+    const light = new T.PointLight(0xddeeff, 2.2, 4.8);
+    light.position.set(x, y, z);
+    scene.add(light);
+}

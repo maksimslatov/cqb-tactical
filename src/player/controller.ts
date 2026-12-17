@@ -1,0 +1,95 @@
+import { peek } from './cover';
+import R from '@dimforge/rapier3d-compat';
+import { world, camera, V, damp } from '../engine/core';
+import { sound } from '../audio/sound';
+export const keys = new Set<string>();
+export const state = { yaw: 0, pitch: 0, up: 0, side: 0, swayX: 0, swayY: 0, speed: 0, ads: 0, pose: 'AYAKTA', run: false, aim: false, fire: false, tap: false };
+export function look(x: number, y: number) {
+    state.yaw -= x;
+    state.pitch = Math.max(-1.48, Math.min(1.48, state.pitch - y));
+    state.swayX += x * .13;
+    state.swayY += y * .13;
+}
+export function controller() {
+    const s = state, pos = new V(-.13, .05, 13.28), vel = new V(), radius = .29;
+    const capsule = (h: number) => new R.Capsule(h / 2 - radius, radius);
+    const col = world.createCollider(R.ColliderDesc.capsule(.61, radius).setTranslation(0, .95, 1));
+    col.setCollisionGroups(0x0002ffff);
+    const k = world.createCharacterController(.015);
+    k.enableAutostep(.28, .18, false);
+    k.enableSnapToGround(.32);
+    let time = 0, lag = 0;
+    let mantle = 0, height = 1.8, eye = 1.62, ground = false, vy = 0, slide = 0, phase = 0, roll = 0, wasLow = false;
+    function ray(o: V3, d: V3, len: number) {
+        return world.castRay(new R.Ray(o, d), len, true, undefined, undefined, col)?.toi ?? len;
+    }
+    return (dt: number, busy: boolean) => {
+        const key = (name: string) => +keys.has(name);
+        const forward = new V(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)), right = new V(-forward.z, 0, forward.x);
+        const dir = right.clone().multiplyScalar(key('KeyD') - key('KeyA')).addScaledVector(forward, key('KeyW') - key('KeyS')).normalize();
+        const low = !!(key('KeyC') || key('ControlLeft') || key('ControlRight'));
+        if (low && !wasLow && ground && s.speed > 5) {
+            slide = .78;
+            sound.slide();
+        }
+        wasLow = low;
+        slide = Math.max(0, slide - dt);
+        let h = low || slide ? 1.12 : 1.8;
+        if (h > height)
+            world.intersectionsWithShape(new V(pos.x, pos.y + .91, pos.z), { x: 0, y: 0, z: 0, w: 1 }, capsule(1.8), () => { h = height; return false; }, undefined, undefined, col);
+        if (height !== h) {
+            height = h;
+            col.setShape(capsule(h));
+            col.setTranslation(pos.clone().add(new V(0, h / 2, 0)));
+        }
+        s.run = !!key('ShiftLeft') && height > 1.5 && !s.aim && key('KeyW') > 0;
+        s.ads = damp(s.ads, s.aim && !busy && !slide ? 1 : 0, 16, dt);
+        mantle = Math.max(0, mantle - dt);
+        if (mantle)
+            vel.copy(forward).multiplyScalar(4);
+        else if (slide)
+            vel.multiplyScalar(Math.exp(-1.12 * dt));
+        else
+            vel.lerp(dir.multiplyScalar(s.run ? 7 : height < 1.5 ? 2 : s.ads > .5 ? 2.4 : 4.2), 1 - Math.exp(-dt * (ground ? 9 : 2)));
+        if (keys.delete('Space') && ground && height > 1.5) {
+            const climb = ray(pos.clone().add(new V(0, .72, 0)), forward, .85) < .85 && ray(pos.clone().add(new V(0, 1.32, 0)), forward, .85) === .85;
+            vy = climb ? 6.7 : 5.1;
+            if (climb)
+                mantle = .64;
+        }
+        vy -= 16 * dt;
+        k.computeColliderMovement(col, new V(vel.x * dt, vy * dt, vel.z * dt));
+        const move = k.computedMovement();
+        pos.add(move);
+        ground = k.computedGrounded();
+        if (ground && vy < 0)
+            vy = 0;
+        if (vy > 0 && move.y < vy * dt * .5)
+            vy = 0;
+        col.setTranslation(new V(pos.x, pos.y + height / 2, pos.z));
+        s.speed = Math.hypot(move.x, move.z) / dt;
+        s.pose = slide ? 'KAYMA' : !ground ? 'HAVADA' : height < 1.5 ? 'ÇÖMELME' : s.run ? 'KOŞU' : 'AYAKTA';
+        const prev = phase;
+        if (ground && !slide)
+            phase += s.speed * dt * 2.6;
+        if (Math.floor(prev / Math.PI) !== Math.floor(phase / Math.PI))
+            sound.step(pos.x < -5 && pos.x > -8 && pos.z > 6 && pos.z < 12 ? 'metal' : (pos.z < 2 || pos.z > 13.6 && pos.y < 1) ? 'rubble' : 'concrete', s.speed);
+        sound.room(pos.z > 3 && pos.z < 15 && Math.abs(pos.x) < 8);
+        const bob = ground && !slide ? Math.min(s.speed, 7) * (1 - s.ads * .88) : 0;
+        eye = damp(eye, pos.y + height - .29, ground ? 18 : 30, dt);
+        roll = damp(roll, slide ? .15 : 0, 10, dt);
+        camera.position.set(pos.x, eye + Math.sin(phase * 2) * bob * .004, pos.z);
+        time += dt;
+        const breath = (1 - s.ads * .76);
+        camera.position.y += .009 * Math.sin(time * 1.7) * breath;
+        const offset = peek(forward, right, slide ? 0 : key('KeyE') - key('KeyQ'), s.ads > .45, dt);
+        lag = damp(lag, Math.max(-.045, Math.min(.045, s.swayX)), 20, dt);
+        const jitter = (Math.sin(41 * time) + .6 * Math.sin(61 * time)) * (.00036 + bob * .00012) * breath;
+        camera.rotation.set(s.pitch + s.up + jitter + .002 * Math.sin(time * 1.7) * breath, s.yaw + s.side + lag * breath, roll - offset * .31 + Math.sin(phase) * bob * .002 + jitter, 'YXZ');
+        s.up *= Math.exp(-6 * dt);
+        s.side *= Math.exp(-8 * dt);
+        s.swayX *= Math.exp(-10 * dt);
+        s.swayY *= Math.exp(-10 * dt);
+    };
+}
+type V3 = InstanceType<typeof V>;
