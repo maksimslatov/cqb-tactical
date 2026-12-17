@@ -1,3 +1,4 @@
+import { openRoom } from './open';
 import { localEnter, localEvent, localChannel, peerId, snapshot } from './local';
 import { profile } from '../profile/store';
 import * as T from 'three';
@@ -21,6 +22,7 @@ type Member = {
 };
 type Room = {
     host?: string;
+    createdAt?: number;
     code: string;
     arena: number;
     mode: string;
@@ -51,8 +53,9 @@ type Peer = {
 };
 const peers = new Map<string, Peer>();
 const fail = (e: Error) => notify(e.message);
-let channel: RealtimeChannel | ReturnType<typeof localChannel> | undefined;
-const identity = () => uid || peerId;
+let opened: Awaited<ReturnType<typeof openRoom>> | undefined;
+let channel: NonNullable<typeof opened>["transport"] | RealtimeChannel | ReturnType<typeof localChannel> | undefined;
+const identity = () => localMode ? peerId : uid;
 let joining = false, localMode = false, leaving: Promise<unknown> | undefined;
 let elapsed = 0, lastSpawn = -1, pending = false;
 function drop(id: string) {
@@ -90,6 +93,17 @@ function receive(p: Pose) {
         peer.style = style;
     }
 }
+const remote_origin = new V(), remote_end = new V(), hitStart = new V(), hitEnd = new V(), hitDirection = new V();
+const traces = Array.from({ length: 12 }, () => {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.BufferAttribute(new Float32Array(6), 3));
+    const line = new T.Line(geo, new T.LineBasicMaterial({ color: 0xfcd889 }));
+    line.frustumCulled = false;
+    line.visible = false;
+    scene.add(line);
+    return { line, expires: 0 };
+});
+let traceIndex = 0;
 function shot(p: {
     id: string;
     end: number[];
@@ -98,25 +112,34 @@ function shot(p: {
     const peer = peers.get(p?.id);
     if (!peer || !Array.isArray(p.end) || p.end.length !== 3 || !p.end.every(n => Number.isFinite(n) && Math.abs(n) < 300))
         return;
-    const flash = peer.model.flash, origin = flash.getWorldPosition(new V());
+    const flash = peer.model.flash, origin = flash.getWorldPosition(remote_origin);
     peer.model.fire();
-    flash.intensity = p.quiet ? 0 : 6;
+    flash.visible = !p.quiet;
+    flash.material.opacity = 1;
     sound.shot(peer.pose.gun, !!p.quiet, Math.min(.82, 5 / Math.max(1, origin.distanceTo(camera.position))));
-    const line = new T.Line(new T.BufferGeometry().setFromPoints([origin, new V().fromArray(p.end)]), new T.LineBasicMaterial({ color: 0xfcd889 }));
-    scene.add(line);
-    setTimeout(() => { scene.remove(line); line.geometry.dispose(); line.material.dispose(); }, 59);
+    const trace = traces[traceIndex];
+    traceIndex = (traceIndex + 1) % traces.length;
+    const pos = trace.line.geometry.attributes.position;
+    remote_end.fromArray(p.end);
+    pos.setXYZ(0, origin.x, origin.y, origin.z);
+    pos.setXYZ(1, remote_end.x, remote_end.y, remote_end.z);
+    pos.needsUpdate = true;
+    trace.line.visible = true;
+    trace.expires = performance.now() + 59;
 }
 const history: T.Vector3[] = [];
+const buffer = Array.from({ length: 10 }, () => new V()), targetPos = new V(), cast = new T.Raycaster(), intersections: T.Intersection[] = [];
+let cursor = 0;
 function confirm(h: Record<string, any>) {
     const peer = peers.get(h.shooter), path = h.path;
     if (!peer || h.victim !== uid || h.room !== battle.room?.code || !battle.alive || h.life !== battle.me?.deaths || !Array.isArray(path) || path.length !== 6 || !path.every(Number.isFinite))
         return;
-    const start = new V().fromArray(path), end = new V().fromArray(path, 3);
+    const start = hitStart.fromArray(path), end = hitEnd.fromArray(path, 3);
     if (peer.model.root.position.distanceTo(start) > 4.5)
         return;
     if (!history.some(p => Math.hypot(p.x - end.x, p.z - end.z) < .94 && end.y > p.y - 1.85 && end.y < p.y + .45))
         return;
-    const dir = end.clone().sub(start), length = dir.length();
+    const dir = hitDirection.copy(end).sub(start), length = dir.length();
     if (length < .01 || length > 110 || clearance(start, dir.normalize(), length) < length - .08)
         return;
     void rpc('confirm_hit', { ticket: h.token }).then(sync).catch(fail);
@@ -128,7 +151,7 @@ async function sync() {
     if (!code || (!db && !localMode))
         return;
     const seq = ++serial;
-    const local = localMode ? snapshot(code) : null;
+    const local = opened?.snapshot() ?? (localMode ? snapshot(code) : null);
     const [{ data, error }, l] = localMode ? [{ data: local?.rows ?? [], error: null }, { data: local, error: null }] as const : await Promise.all([db!.from('members').select('*').eq('room', code).order('kills', { ascending: false }), db!.from('lobbies').select('*').eq('code', code).maybeSingle()]);
     if (seq <= applied || battle.room?.code !== code)
         return;
@@ -148,7 +171,7 @@ async function sync() {
     const old = battle.me;
     if (joining && !old)
         window.dispatchEvent(new Event('arena'));
-    battle.rows = data!.filter(row => !row.seen || new Date(row.seen).getTime() > Date.now() - 90000).sort((a, b) => b.kills - a.kills);
+    battle.rows = data!.filter(row => !("seen" in row) || !row.seen || new Date(row.seen as string | number).getTime() > Date.now() - 90000).sort((a, b) => b.kills - a.kills);
     battle.room = l.data;
     battle.me = me;
     for (const id of peers.keys())
@@ -157,7 +180,7 @@ async function sync() {
     if (me.hp && lastSpawn !== me.deaths) {
         const list = starts[l.data.arena];
         const [x, z] = list[(me.seat + (l.data.mode === 'DM' ? me.deaths * 3 : 0)) % list.length];
-        history.length = 0;
+        history.length = cursor = 0;
         teleport(x, z);
         lastSpawn = me.deaths;
         window.dispatchEvent(new Event('spawn'));
@@ -181,7 +204,9 @@ function resync() {
 export const battle = {
     room: null as Room | null, rows: [] as Member[], me: null as Member | null,
     get alive() { return !this.room || !!(this.me?.hp && !this.room.winner); },
-    async join(invite: string, stage: number, kind: string) {
+    get isHost() { return !!this.room && this.room.host === identity(); },
+    get transport() { return opened ? 'public' : localMode ? 'local' : 'ranked'; },
+    async join(invite: string, stage: number, kind: string, publicMatch = false) {
         if (joining)
             throw Error('Bağlantı sürüyor');
         joining = true;
@@ -190,7 +215,24 @@ export const battle = {
                 await this.leave();
             if (leaving)
                 await leaving;
-            localMode = !uid;
+            if (db && (invite.startsWith('P') || (!invite && publicMatch))) {
+                localMode = true;
+                try {
+                    opened = await openRoom(invite, stage, kind, profile.name, (event, payload) => event === 'pose' ? receive(payload) : shot(payload), resync, () => { void this.leave(); if (document.pointerLockElement)
+                        document.exitPointerLock(); });
+                }
+                catch (e) {
+                    if (invite)
+                        throw e;
+                }
+                if (opened) {
+                    channel = opened.transport;
+                    this.room = opened.snapshot();
+                    await sync();
+                    return;
+                }
+            }
+            localMode = publicMatch || !uid || !!(invite && snapshot(invite));
             const result = localMode ? await localEnter(invite, stage, kind, profile.name) : await rpc('enter_room', { invite, stage, kind });
             const room: Room = Array.isArray(result) ? result[0] : result;
             if (!room || !starts[room.arena] || room.winner)
@@ -249,9 +291,12 @@ export const battle = {
     async leave() {
         const code = this.room?.code;
         const old = channel;
-        const local = localMode;
+        const local = localMode, wasPublic = !!opened;
+        opened = undefined;
         localMode = false;
-        history.length = 0;
+        history.length = cursor = 0;
+        for (const t of traces)
+            t.line.visible = false;
         elapsed = 0;
         pending = false;
         clearTimeout(timer);
@@ -272,6 +317,8 @@ export const battle = {
         else if (old)
             void db?.removeChannel(old);
         if (code) {
+            if (wasPublic)
+                return;
             leaving = (local ? localEvent(code, 'exit') : rpc('exit_game')).catch(fail);
             await leaving;
         }
@@ -280,38 +327,46 @@ export const battle = {
     tick(dt: number, gun: number, active: boolean) {
         if (!this.room || !channel)
             return;
+        const now = performance.now();
+        for (const t of traces)
+            if (t.line.visible && now >= t.expires)
+                t.line.visible = false;
         elapsed += dt;
         if (elapsed >= (active ? .08 : .35) && this.alive && this.me) {
             elapsed = 0;
-            history.push(camera.position.clone());
-            if (history.length > 10)
-                history.shift();
+            history[cursor] = buffer[cursor].copy(camera.position);
+            cursor = (cursor + 1) % 10;
             void channel.send({ type: 'broadcast', event: 'pose', payload: { id: identity(), x: s.feet.x, y: s.feet.y + 1.51, z: s.feet.z, yaw: Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw)), pitch: s.pitch, lean: s.lean, speed: s.speed, run: s.run, phase: s.phase, ads: s.ads, low: s.crouch, dash: !!s.dash, gun, gear: kit(gun) } });
         }
-        if (this.me && !this.me.hp && !pending && !this.room.winner && Date.parse(this.me.ready) < Date.now()) {
+        if (!opened && this.me && !this.me.hp && !pending && !this.room.winner && Date.parse(this.me.ready) < Date.now()) {
             pending = true;
             (localMode ? localEvent(this.room.code, 'respawn') : rpc('respawn')).then(sync).catch(fail).finally(() => { setTimeout(() => pending = false, 500); });
         }
         for (const [id, { model: m, pose: p, last }] of peers) {
             const row = this.rows.find(r => r.player === id);
             m.root.visible = !!row?.hp && performance.now() - last < 3000;
-            const target = new V(p.x, p.y, p.z);
+            const target = targetPos.set(p.x, p.y, p.z);
             const travel = Math.hypot(p.x - m.root.position.x, p.z - m.root.position.z) * 12;
             target.y -= m.animate(p, dt, travel);
             const snap = m.root.position.distanceTo(target) > 4;
             m.root.position.lerp(target, snap ? 1 : 1 - Math.exp(-dt * (p.dash ? 30 : 18)));
-            m.flash.intensity *= Math.exp(-dt * 36);
+            if (m.flash.visible) {
+                m.flash.material.opacity *= Math.exp(-dt * 32);
+                m.flash.visible = m.flash.material.opacity > .035;
+            }
         }
     },
     fire(origin: T.Vector3, dir: T.Vector3, end: T.Vector3, gun: number, quiet: boolean) {
         if (!this.room || !channel || !this.alive)
             return false;
-        const cast = new T.Raycaster(origin, dir, 0, end.distanceTo(origin));
+        cast.set(origin, dir);
+        cast.far = end.distanceTo(origin);
         let victim: Member | undefined;
         for (const [id, peer] of peers) {
             if (!peer.model.root.visible)
                 continue;
-            const hit = cast.intersectObject(peer.model.root, true)[0];
+            intersections.length = 0;
+            const hit = cast.intersectObject(peer.model.root, true, intersections)[0];
             if (hit && hit.distance < cast.far) {
                 cast.far = hit.distance;
                 end.copy(hit.point);
@@ -319,7 +374,9 @@ export const battle = {
             }
         }
         void channel.send({ type: 'broadcast', event: 'shot', payload: { id: identity(), end: end.toArray(), quiet } });
-        if (victim && localMode)
+        if (victim && opened)
+            opened.hit(victim.player, gun, victim.deaths);
+        else if (victim && localMode)
             void localEvent(this.room.code, 'hit', victim.player, gun, victim.deaths).then(sync).catch(fail);
         else if (victim)
             void rpc('report_hit', { victim_id: victim.player, gun, incarnation: victim.deaths, trajectory: [...origin.toArray(), ...end.toArray()] }).catch(fail);
@@ -331,9 +388,11 @@ setInterval(() => {
         resync();
 }, 4500);
 setInterval(() => {
-    if (battle.room && !battle.room.winner)
+    if (!opened && battle.room && !battle.room.winner)
         void (localMode ? localEvent(battle.room.code, 'pulse') : rpc('pulse')).catch(fail);
 }, 20000);
 if (typeof window !== 'undefined')
-    window.addEventListener('storage', e => { if (localMode && e.key === 'saha07.rooms.1')
-        resync(); });
+    window.addEventListener('storage', e => {
+        if (localMode && e.key === 'saha07.rooms.1')
+            resync();
+    });

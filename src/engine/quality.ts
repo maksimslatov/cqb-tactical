@@ -1,8 +1,8 @@
 export const presets = [
     { name: 'Düşük', ratio: 1, shadow: 0, size: 256 },
-    { name: 'Orta', ratio: 1.25, shadow: 512, size: 512 },
-    { name: 'Yüksek', ratio: 1.5, shadow: 1536, size: 1024 },
-    { name: 'Bodycam Ultra', ratio: 2, shadow: 3072, size: 1024 }
+    { name: 'Orta', ratio: 1.25, shadow: 0, size: 512 },
+    { name: 'Yüksek', ratio: 1.5, shadow: 1024, size: 1024 },
+    { name: 'Bodycam Ultra', ratio: 2, shadow: 1024, size: 1024 }
 ];
 export function detect(gl: WebGLRenderingContext | WebGL2RenderingContext) {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');

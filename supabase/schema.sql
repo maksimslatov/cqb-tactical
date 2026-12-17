@@ -36,11 +36,56 @@ drop policy if exists own on public.profiles;
 create policy own on public.profiles for select to authenticated using(id=auth.uid());
 drop policy if exists scores on public.leaderboard;
 create policy scores on public.leaderboard for select to authenticated using(true);
-drop policy if exists rooms on public.lobbies;
-create policy rooms on public.lobbies for select to authenticated using(true);
 create or replace function public.my_room() returns text language sql stable security definer set search_path='' as $$
  select room from public.members where player=auth.uid()
 $$;
+-- Public unranked listings use a separate capability, never a fabricated auth.users id.
+alter table public.lobbies alter column host drop not null;
+alter table public.lobbies add column if not exists host_name text not null default 'Operator';
+alter table public.lobbies add column if not exists player_count int not null default 1;
+alter table public.lobbies add column if not exists created_at timestamptz not null default now();
+alter table public.lobbies add column if not exists lease_hash bytea;
+grant select on public.lobbies to anon;
+grant insert(code,arena,mode,host_name,player_count,lease_hash) on public.lobbies to anon,authenticated;
+drop policy if exists rooms on public.lobbies;
+create policy rooms on public.lobbies for select to anon,authenticated using(winner is null and expires>now());
+drop policy if exists own_match on public.lobbies;
+create policy own_match on public.lobbies for select to authenticated using(code=public.my_room());
+drop policy if exists guest_listing on public.lobbies;
+create policy guest_listing on public.lobbies for insert to anon,authenticated with check(
+ host is null and code ~ '^P[A-Z0-9]{5}$' and lease_hash is not null and octet_length(lease_hash)=32 and
+ length(host_name) between 1 and 18 and player_count between 1 and (case when mode='DM' then 8 else 2 end)
+);
+create or replace function public.publish_open(invite text,secret text,owner_name text,stage int,kind text,players int)
+returns void language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
+declare proof bytea:=sha256(convert_to(secret,'UTF8'));
+begin
+ if invite is null or invite !~ '^P[A-Z0-9]{5}$' or secret is null or secret !~ '^[a-f0-9]{64}$' or
+ players is null or players not between 0 and (case when kind='DM' then 8 else 2 end) or
+ stage not between 0 and 2 or kind not in ('DM','1v1') then raise exception 'invalid listing'; end if;
+ delete from public.lobbies where host is null and expires<now();
+ if players=0 then
+ delete from public.lobbies where code=invite and host is null and lease_hash=proof;
+ return;
+ end if;
+ insert into public.lobbies(code,host_name,arena,mode,player_count,lease_hash,expires)
+ values(invite,left(coalesce(nullif(owner_name,''),'Operator'),18),stage,kind,players,proof,now()+interval '55 seconds')
+ on conflict(code) do update set player_count=excluded.player_count,host_name=excluded.host_name,expires=excluded.expires
+ where lobbies.host is null and lobbies.lease_hash=proof;
+end $$;
+revoke all on function public.publish_open(text,text,text,int,text,int) from public;
+grant execute on function public.publish_open(text,text,text,int,text,int) to anon,authenticated;
+create or replace function public.update_room_size() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
+declare c text;
+begin
+ if tg_op='DELETE' then c:=old.room;else c:=new.room;end if;
+ update public.lobbies l set player_count=(select count(*) from public.members where room=c),
+ host_name=coalesce((select name from public.profiles where id=l.host),'Operator') where l.code=c and l.host is not null;
+ return null;
+end $$;
+revoke all on function public.update_room_size() from public,anon,authenticated;
+drop trigger if exists refresh_room_size on public.members;
+create trigger refresh_room_size after insert or delete on public.members for each row execute function public.update_room_size();
 drop policy if exists peers on public.members;
 create policy peers on public.members for select to authenticated using(room=public.my_room());
 drop policy if exists saha_receive on realtime.messages;
@@ -96,7 +141,7 @@ begin
  if invite='' then
  insert into lobbies(host,arena,mode) values(u,stage,kind) returning * into l;
  else
- select * into strict l from lobbies where code=upper(invite) and winner is null and expires>now() for update;
+ select * into strict l from lobbies where code=upper(invite) and host is not null and winner is null and expires>now() for update;
  end if;
  delete from members where room=l.code and seen<now()-interval '90 seconds';
  select min(i) into s from generate_series(0,case when l.mode='DM' then 7 else 1 end) i where not exists(select from members where room=l.code and seat=i);

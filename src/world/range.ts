@@ -27,6 +27,7 @@ type Plate = {
     mesh: T.Group;
     origin: T.Vector3;
     hit: boolean;
+    index: number;
 };
 export const plates = new Map<number, Plate>();
 export let hits = 0;
@@ -41,6 +42,23 @@ export function strike(id: number) {
     p.body.lockRotations(false, true);
     p.body.setAngvel(new V(-4, 0, 0), true);
 }
+const instances: T.InstancedMesh[] = [];
+const tempMatrix = new T.Matrix4();
+function updatePlate(p: Plate) {
+    p.mesh.updateMatrix();
+    for (let i = 0; i < instances.length; i++) {
+        const m = instances[i];
+        m.setMatrixAt(p.index, tempMatrix.multiplyMatrices(p.mesh.matrix, p.mesh.children[i].matrix));
+        m.instanceMatrix.needsUpdate = true;
+    }
+}
+export function releaseInstances() {
+    for (const m of instances) {
+        m.removeFromParent();
+        m.dispose();
+    }
+    instances.length = 0;
+}
 export function reset() {
     hits = 0;
     for (const p of plates.values()) {
@@ -53,12 +71,16 @@ export function reset() {
         p.body.setRotation(new T.Quaternion(), true);
         p.mesh.position.copy(p.origin);
         p.mesh.quaternion.identity();
+        updatePlate(p);
     }
 }
 export function sync() {
     for (const p of plates.values()) {
+        if (!p.hit || p.body.isSleeping())
+            continue;
         p.mesh.position.copy(p.body.translation());
         p.mesh.quaternion.copy(p.body.rotation());
+        updatePlate(p);
     }
 }
 export function build() {
@@ -111,14 +133,27 @@ export function build() {
             block(x, .28, -d, .12, .56, .12, steel);
             block(x, .035, -d, .78, .07, .42, steel);
             const origin = new V(x, 1.15, -d), mesh = new T.Group();
-            scene.add(mesh);
             mesh.position.copy(origin);
             box(mesh, 0, 0, 0, .78, 1.16, .1, 0xf5efe3);
             box(mesh, 0, .09, .054, .43, .53, .01, orange);
             box(mesh, 0, .1, .062, .22, .28, .01, steel);
             const body = world.createRigidBody(R.RigidBodyDesc.dynamic().lockTranslations().lockRotations().setTranslation(x, origin.y, -d));
             const col = world.createCollider(R.ColliderDesc.cuboid(.39, .58, .05).setRestitution(.18), body);
-            plates.set(col.handle, { body, mesh, origin, hit: false });
+            for (const child of mesh.children)
+                child.updateMatrix();
+            if (!instances.length)
+                for (const child of mesh.children) {
+                    const part = child as T.Mesh;
+                    const m = new T.InstancedMesh(part.geometry, part.material, 18);
+                    m.castShadow = m.receiveShadow = true;
+                    m.frustumCulled = false;
+                    m.userData.sharedBox = true;
+                    scene.add(m);
+                    instances.push(m);
+                }
+            const plate = { body, mesh, origin, hit: false, index: plates.size };
+            plates.set(col.handle, plate);
+            updatePlate(plate);
         }
     }
 }

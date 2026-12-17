@@ -45,8 +45,12 @@ Kilitli parçalar için açılan pencerede onay, satın alma ve kuşanmayı birl
 
 ## Hızlı giriş, lobi ve grafikler
 
-Hızlı misafir girişi otomatik bir çağrı adı verir. Bulut oturumu 950 ms içinde hazır olmazsa veya anonim giriş kapalıysa yerel misafir moduna geçilir. Yerel odalar aynı cihaz, tarayıcı profili ve site adresindeki sekmeler arasında çalışır. Bulut odaları için aktif Supabase oturumu gerekir. Yerel maçlar bulut ödülü üretmez.
+Hızlı giriş hemen Operator_XXXX adıyla yerel oturum açar. Kod varsa odaya katılmayı dener, yoksa oda tablosunu açar. Supabase oturumu arka planda kurulur.
 
-Oda tablosu etkin veritabanı kayıtlarını kurucunun Realtime Presence duyurusuyla eşleştirir. Genel oda dizini için Supabase projesinin genel Realtime kanallarına izin vermesi gerekir. Maç kanalı özel kalır. Tablo 7 saniyede bir ve değişikliklerde yenilenir. Son koltuğu veritabanındaki enter_room işlemi ayırır. Katılma tıklaması fare kilidini de ister. Tarayıcı engellerse odadaki çatışmaya giriş düğmesiyle tekrar denenebilir.
+P ile başlayan açık odalar genel Realtime kanallarına izin verilen projelerde anonim Auth kapalıyken de çalışır. Kurucu maçı yönetir. Bu maçlar bulut ödülü üretmez. Dereceli maçlar için Supabase oturumu ve özel kanallar gerekir. Yerel odalar aynı site ve tarayıcı profilindeki sekmelerle sınırlıdır.
 
-Otomatik grafik seçimi ekran kartı bilgisini ve başlangıçtaki kare sürelerini kullanır. Ayarlardan yapılan seçim tarayıcıya kaydedilir. Düşük mod 256 piksel dokularla doğrudan render yapar ve gölgeleri kapatır. Orta mod 512 piksel dokular ve 512 piksel gölge haritaları kullanır. Kare hızı donanıma ve ekran çözünürlüğüne bağlıdır.
+Oda tablosu saha07:public-lobbies Presence duyurularını ve veritabanı kayıtlarını birleştirir. Tablo değişikliklerde ve 7 saniyede bir yenilenir. Açık oda kaydı 20 saniyede bir güncellenir ve yenilenmezse 55 saniyede geçersiz olur. Veritabanı desteği için supabase/schema.sql dosyasını Supabase SQL Editor üzerinden uygulayın. Git push şemayı güncellemez.
+
+Düşük mod 256 piksel dokular ve 1 piksel oranıyla doğrudan çizim yapar. Orta mod 512 piksel dokular kullanır. İkisinde de dinamik gölgeler kapalıdır. Üst seviyelerde gölge haritası 1024 pikseldir. Ayarlardan FPS ve kare süresi sayacını açabilirsiniz. CPU çizim süresi GPU süresini içermez.
+
+Yerel doğrulama için npm test ve npm run build çalıştırın. node bench.mjs sahne nesnelerini ve fizik adım sürelerini GPU gerektirmeden ölçer.

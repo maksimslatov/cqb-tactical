@@ -1,6 +1,6 @@
 import { world, scene, replaceWorld } from '../engine/core';
 import { block as b, metal } from './ruins';
-import { build, reset, plates } from './range';
+import { build, reset, plates, releaseInstances } from './range';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { disposeSurfaces } from './materials';
@@ -87,9 +87,9 @@ let objects: Object3D[] = [];
 function batch(nodes: Object3D[]) {
     const groups = new Map<string, T.Mesh[]>();
     for (const m of nodes) {
-        if (!(m instanceof T.Mesh) || !m.userData.staticBlock || m.material.transparent)
+        if (!(m instanceof T.Mesh) || m instanceof T.InstancedMesh || !(m.userData.staticBlock || m.userData.sharedBox || m.geometry.type === "CylinderGeometry"))
             continue;
-        const key = [m.material.uuid, Math.floor(m.position.x / 12), Math.floor(m.position.z / 12)].join(':');
+        const key = m.material.uuid;
         if (!groups.has(key))
             groups.set(key, []);
         groups.get(key)!.push(m);
@@ -97,7 +97,7 @@ function batch(nodes: Object3D[]) {
     for (const group of groups.values()) {
         if (group.length < 2)
             continue;
-        const geometries = group.map(m => { m.updateMatrix(); return m.geometry.applyMatrix4(m.matrix); });
+        const geometries = group.map(m => { m.updateMatrix(); return (m.userData.sharedBox ? m.geometry.clone() : m.geometry).applyMatrix4(m.matrix); });
         const merged = mergeGeometries(geometries);
         if (!merged)
             throw Error('Harita geometrisi birleştirilemedi');
@@ -106,7 +106,8 @@ function batch(nodes: Object3D[]) {
         scene.add(mesh);
         for (const m of group) {
             m.removeFromParent();
-            m.geometry.dispose();
+            if (!m.userData.sharedBox)
+                m.geometry.dispose();
         }
     }
 }
@@ -117,6 +118,7 @@ export function switchArena(id: number, force = false) {
         if (arena === 0)
             reset();
         plates.clear();
+        releaseInstances();
         for (const obj of objects) {
             obj.removeFromParent();
             obj.traverse(m => {

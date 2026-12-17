@@ -43,6 +43,8 @@ export async function refresh() {
         changed();
     }
 }
+let linking: Promise<void> = Promise.resolve();
+export const linked = () => linking;
 export async function login(type: string, name = '', email = '', password = '') {
     const ticket = ++generation;
     if (type === 'local') {
@@ -51,8 +53,11 @@ export async function login(type: string, name = '', email = '', password = '') 
     }
     const quick = type === 'guest';
     if (quick) {
-        const [a, b] = crypto.getRandomValues(new Uint16Array(2));
-        name = (a % 2 ? 'Ghost_' : 'Operator_') + String(b % 10000).padStart(4, '0');
+        name = 'Operator_' + String(crypto.getRandomValues(new Uint16Array(1))[0] % 10000).padStart(4, '0');
+        profile = { ...(uid ? fresh() : profile), name };
+        uid = '';
+        guest = true;
+        changed();
     }
     async function connect() {
         if (!db)
@@ -84,22 +89,8 @@ export async function login(type: string, name = '', email = '', password = '') 
     }
     if (!quick)
         return connect();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-        await Promise.race([connect(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error('timeout')), 950); })]);
-    }
-    catch {
-        if (ticket !== generation)
-            return;
-        generation++;
-        profile = { ...(uid ? fresh() : profile), name };
-        uid = '';
-        guest = true;
-        changed();
-    }
-    finally {
-        clearTimeout(timer);
-    }
+    // Local identity is immediately usable. Only promote a complete, current profile.
+    linking = connect().catch(() => { });
 }
 export async function equip(g: number, k: number, v: number) {
     const key = slot(g, k), item = key + '-' + v;

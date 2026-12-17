@@ -6,7 +6,7 @@
 <div id="setup"><div class="columns"><div class="panel"><small>01 / YENİ OTURUM</small><h3>Oda kur</h3>
 <label>Harita<select id="map"><option>07 · Antrenman</option><option>12 · Hangar</option><option>31 · Yerleşke</option></select></label>
 <label>Mod<select id="mode"><option>1v1</option><option>DM</option></select></label>
-<button id="host" class="primary">Oda oluştur →</button></div>
+<label>Dereceli · bulut hesabı<input type="checkbox" id="ranked"></label><button id="host" class="primary">Oda oluştur →</button></div>
 <div class="panel"><small>02 / MEVCUT OTURUM</small><h3>Odaya katıl</h3>
 <div class="row"><input id="code" placeholder="ODA KODU" aria-label="Oda kodu" maxlength="6"><button id="join">Katıl →</button></div>
 </div></div>
@@ -23,7 +23,7 @@
 <label>Görüş <span id="degrees">80°</span><input id="fov" type="range" min="60" max="110" value="80"></label>
 <label>Ses<input id="volume" type="range" value="38"></label>
 <label>Grafik<select id="quality"><option>Otomatik</option><option>Düşük · Patates PC / 60+ FPS hedefi</option><option>Orta</option><option>Yüksek</option><option>Bodycam Ultra</option></select></label>
-<p id="gpu"></p><label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><button id="reset">Hedefleri sıfırla</button><div id="bindings"></div></article>
+<p id="gpu"></p><label>FPS ve kare süresi<input id="meter" type="checkbox"></label><label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><button id="reset">Hedefleri sıfırla</button><div id="bindings"></div></article>
 <article hidden><small>07 / KİMLİK</small><h2>Hesap</h2>
 <div id="auth"><input id="nick" placeholder="Çağrı adı" maxlength="18"><button id="guest">Hızlı misafir girişi</button>
 <input id="email" type="email" placeholder="E-posta"><input id="password" type="password" autocomplete="current-password" placeholder="Şifre">
@@ -40,5 +40,5 @@
 </dialog>
 
 </main>
-<div id="hud" hidden><div id="cross"><i></i><i></i><i></i><i></i></div><div id="info"></div><div id="score"></div><pre id="board" hidden></pre><div id="dead"></div></div>
+<output id="fps" hidden></output><div id="hud" hidden><div id="cross"><i></i><i></i><i></i><i></i></div><div id="info"></div><div id="score"></div><pre id="board" hidden></pre><div id="dead"></div></div>
 <script type="module">import('/src/main.ts').catch(e=>{document.querySelector('#notice').textContent=e.message;console.error(e)})</script></body></html>

@@ -16,7 +16,8 @@ function shaft(r: number, end: number, len: number, alpha: number) {
     scene.add(m);
     return m;
 }
-const shafts: T.Mesh[] = [], pools: T.PointLight[] = [];
+const shafts: T.Mesh[] = [];
+const down = new V(0, -1, 0), beamDirection = new V();
 const dust = new T.Group();
 scene.add(dust);
 for (const [x, y, z] of [[0, 5.98, 9], [-4.5, 2.17, 3], [4.5, 2.17, 3], [-4.5, 5.17, 3], [4.5, 5.17, 3]]) {
@@ -29,25 +30,18 @@ for (const [x, y, z] of [[0, 5.98, 9], [-4.5, 2.17, 3], [4.5, 2.17, 3], [-4.5, 5
     dust.add(new T.Points(new T.BufferGeometry().setFromPoints(pts), new T.PointsMaterial({ color: 0xe1e6d9, transparent: true, opacity: .46, size: .009, depthWrite: false })));
 }
 const lamp = new T.SpotLight(0xfff6de, 68, 18, .29, .66, 1.7), cone = shaft(.022, 2.3, 8, .065);
-lamp.castShadow = true;
-lamp.shadow.mapSize.set(1024, 1024);
-lamp.shadow.bias = -.00025;
-lamp.shadow.normalBias = .012;
+lamp.castShadow = false;
 scene.add(lamp, lamp.target);
 lamp.visible = cone.visible = false;
-export function toggle() { lamp.visible = cone.visible = !lamp.visible; }
+export const lit = () => lamp.visible;
+export function toggle() { lamp.visible = !lamp.visible; cone.visible = level > 0 && lamp.visible; }
 let level = 1, nextCheck = 0;
 const facing = new V(), relative = new V();
 export function lightLevel(q: number) {
     level = q;
     nextCheck = 0;
-    lamp.castShadow = q > 0;
-    lamp.shadow.map?.dispose();
-    lamp.shadow.map = null;
-    lamp.shadow.mapSize.setScalar(q < 2 ? 512 : 1024);
     dust.visible = q > 0;
-    for (const pool of pools)
-        pool.visible = q > 0;
+    cone.visible = q > 0 && lamp.visible;
     for (const shaft of shafts)
         shaft.visible = q > 0;
 }
@@ -63,18 +57,17 @@ export function light(dt: number, anchor: T.Vector3, tuck: number, limit: number
             const near = relative.lengthSq() < (level === 1 ? 144 : 625);
             const visible = near && (relative.dot(facing) > -2 || relative.lengthSq() < 18);
             shaft.visible = dust.children[i].visible = visible;
-            pools[i].visible = near;
         });
     }
     if (level && dust.children.some(m => m.visible))
         dust.position.set(.09 * Math.sin(time * .5), .11 * Math.sin(time * .36), .05 * Math.cos(time));
     if (!lamp.visible)
         return;
-    const d = new V(0, tuck * .95, -1).normalize().applyQuaternion(camera.quaternion);
+    const d = beamDirection.set(0, tuck * .95, -1).normalize().applyQuaternion(camera.quaternion);
     lamp.position.copy(anchor);
     lamp.target.position.copy(anchor).add(d);
     cone.position.copy(anchor);
-    cone.quaternion.setFromUnitVectors(new V(0, -1, 0), d);
+    cone.quaternion.setFromUnitVectors(down, d);
     cone.scale.setScalar(Math.min(1, limit / 8));
 }
 // Cloud layers projected onto a distant hemisphere.
@@ -96,12 +89,6 @@ const sky = new T.Mesh(new T.SphereGeometry(155, 32, 16), new T.ShaderMaterial({
 }));
 sky.renderOrder = -1;
 scene.add(sky);
-for (const [x, y, z] of [[0, 5.4, 9], [4.5, 2, 3.45], [-4.5, 2, 3.45], [-4.5, 5, 3.45], [4.5, 5, 3.45]]) {
-    const light = new T.PointLight(0xddeeff, 2.2, 4.8);
-    light.position.set(x, y, z);
-    pools.push(light);
-    scene.add(light);
-}
 const places = [
     [[0, 5.98, 9], [-4.5, 2.17, 3], [4.5, 2.17, 3], [-4.5, 5.17, 3], [4.5, 5.17, 3]],
     [[0, 6.8, 0], [-5, 6.8, -1], [5, 6.8, -1], [-10, 6.8, 0], [10, 6.8, 0]],
@@ -110,7 +97,6 @@ const places = [
 export function relight(arena: number) {
     places[arena].forEach(([x, y, z], i) => {
         shafts[i].position.set(x, y, z);
-        pools[i].position.set(x, y - .6, z);
         const [ox, oy, oz] = places[0][i];
         dust.children[i].position.set(x - ox, y - oy, z - oz);
     });

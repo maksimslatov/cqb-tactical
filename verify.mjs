@@ -134,7 +134,7 @@ console.log('weapon and operator assembly passed')
  deps['../world/arenas']=arenas
  globalThis.window=new EventTarget()
  const interval=globalThis.setInterval;globalThis.setInterval=()=>0
- deps['./local']=run('online/local')
+ deps['./local']=run('online/local');deps['./open']=run('online/open')
  const {battle}=run('online/battle')
  globalThis.setInterval=interval
  arenas.switchArena(1)
@@ -212,17 +212,19 @@ console.log('weapon and operator assembly passed')
  deps['../online/client']={db:client,rpc:async()=>{}}
  const store=run('profile/store')
  await store.login('guest')
- assert.match(store.profile.name,/^(Operator|Ghost)_\d{4}$/)
+ assert.match(store.profile.name,/^Operator_\d{4}$/)
  assert.equal(store.uid,'')
  client.auth.signInAnonymously=()=>new Promise(resolve=>done=resolve)
  await store.login('guest')
- const fallback=store.profile.name
+ const fallback=store.profile.name;assert.equal(store.guest,true)
  done({data:{session:{user:{id:'too-late'}}}})
  await new Promise(resolve=>setTimeout(resolve,0))
  assert.equal(store.uid,'');assert.equal(store.profile.name,fallback)
  client.auth.signInAnonymously=async()=>({data:{session:{user:{id:'online'}}}})
  client.from=()=>({select(){return this},eq(){return this},single:async()=>({data:{...store.profile,name:'Ghost_1001'}})})
- await store.login('guest')
+ const immediate=store.login('guest')
+ assert.match(store.profile.name,/^Operator_\d{4}$/)
+ await immediate;await store.linked()
  assert.equal(store.uid,'online')
  console.log('guest disabled, late and successful responses passed')
 }
@@ -279,9 +281,10 @@ console.log('weapon and operator assembly passed')
  globalThis.document={getElementById:id=>{if(!ui.has(id))ui.set(id,element());return ui.get(id)},createElement:element}
  const events={}
  const records=[{host:'one',code:'ABC123',mode:'1v1',arena:1},{host:'two',code:'DEF123',mode:'DM',arena:2},{host:'gone',code:'FED001',mode:'DM',arena:2}]
- const live={one:[{code:'ABC123',owner:'Operator_0001',count:2}],two:[{code:'DEF123',owner:'Ghost_1000',count:2}]}
+ const live={one:[{roomCode:'ABC123',hostName:'Operator_0001',mapName:'Hangar 1v1',mode:'1v1',playerCount:2}],two:[{roomCode:'DEF123',hostName:'Ghost_1000',mapName:'Endüstriyel DM',mode:'DM',playerCount:2}],guest:[{roomCode:'P12345',hostName:'Operator_3333',mapName:'Antrenman',mode:'DM',playerCount:1}]}
+ let denied=false
  const db={channel(){return {on(e,f,h){events[e]=h;return this},subscribe(fn){fn('SUBSCRIBED')},presenceState(){return live}}},
- from(){return {select(){return this},is(){return this},gt(){return this},limit:async()=>({data:records})}}}
+ from(){return {select(){return this},is(){return this},gt(){return this},limit:async()=>denied?{error:Error('RLS')}:{data:records}}}}
  deps['../online/client']={db}
  deps['../online/battle']={battle:{room:null}}
  deps['../online/local']=run('online/local')
@@ -294,12 +297,116 @@ console.log('weapon and operator assembly passed')
  globalThis.setInterval=interval
  await new Promise(resolve=>setTimeout(resolve,10))
  const rooms=document.getElementById('rooms')
- assert.equal(rooms.children.length,2)
+ assert.equal(rooms.children.length,4)
  assert.ok(rooms.children[0].children[0].children[0].disabled)
  const cells=rooms.children[1].children
  assert.deepEqual(cells.slice(1).map(x=>x.textContent),['DEF123','Ghost_1000','Endüstriyel DM','DM','2/8'])
  cells[0].children[0].onclick();assert.equal(joined,'DEF123')
  delete live.two;events.presence();await new Promise(resolve=>setTimeout(resolve,180))
- assert.equal(rooms.children.length,1)
+ assert.equal(rooms.children.length,4) // DB-only room remains visible when presence goes away
+ records.splice(1)
+ await document.getElementById('list').onclick()
+ await new Promise(resolve=>setTimeout(resolve,0))
+ assert.equal(rooms.children.length,2)
+ denied=true;events.presence();await new Promise(resolve=>setTimeout(resolve,160))
+ assert.equal(rooms.children[1].children[1].textContent,'P12345')
  console.log('live lobby table, join action, full and ghost rooms passed')
+}
+// Independent browser clients, no Auth or Postgres: only Realtime broadcast works.
+{
+ const feeds=new Set()
+ const network={
+ channel(topic){
+ const events={}
+ const feed={topic,events,on(_,filter,callback){events[filter.event]=callback;return this},
+ subscribe(cb){feeds.add(feed);queueMicrotask(()=>cb('SUBSCRIBED'))},
+ async send({event,payload}){for(const other of feeds)if(other!==feed&&other.topic===topic){
+ const copy=structuredClone(payload)
+ queueMicrotask(()=>other.events[event]?.({payload:copy}))
+ }return 'ok'}}
+ return feed
+ },
+ async removeChannel(feed){feeds.delete(feed)}
+ }
+ function browser(){
+ deps['./client']={db:network}
+ deps['./local']=run('online/local')
+ return run('online/open')
+ }
+ const noop=()=>{}
+ const host=await browser().openRoom('',2,'1v1','Operator_1111',noop,noop,noop)
+ const code=host.snapshot().code
+ assert.match(code,/^P[A-Z0-9]{5}$/)
+ const visitor=await browser().openRoom(code,0,'DM','Operator_2222',noop,noop,noop)
+ assert.equal(visitor.snapshot().arena,2)
+ assert.equal(host.snapshot().rows.length,2)
+ await assert.rejects(browser().openRoom(code,0,'DM','Overflow',noop,noop,noop),/dolu/)
+ visitor.hit(host.snapshot().host,3,0)
+ await new Promise(resolve=>setTimeout(resolve,5))
+ assert.equal(host.snapshot().rows[0].hp,0)
+ assert.equal(visitor.snapshot().rows[1].kills,1)
+ visitor.transport.close()
+ await new Promise(resolve=>setTimeout(resolve,5))
+ assert.equal(host.snapshot().rows.length,1)
+ host.transport.close()
+ await new Promise(resolve=>setTimeout(resolve,5))
+ assert.equal(feeds.size,0)
+ console.log('guest broadcast: cross-client join, capacity, hit and disconnect passed')
+}
+// The fast button must capture the input before opening the lobby, even if auth never resolves.
+{
+ const dom=new Map(),pages=Array.from({length:7},()=>({hidden:true}))
+ function elem(){return Object.assign(new EventTarget(),{value:'',selectedIndex:0,children:[],classList:{toggle(){}},add(){},append(...children){this.children.push(...children)},replaceChildren(){},click(){return this.onclick?.()}})}
+ function el(k){if(!dom.has(k))dom.set(k,elem());return dom.get(k)}
+ globalThis.window=new EventTarget()
+ globalThis.document=Object.assign(new EventTarget(),{createElement:elem,getElementById:el,querySelectorAll:()=>pages})
+ globalThis.Option=class{}
+ deps['../online/client']={db:{auth:{signInAnonymously:()=>new Promise(()=>{})}}}
+ deps['../profile/store']=run('profile/store')
+ deps['./directory']={browser(){},directory(){}}
+ deps['./workshop']={workshop(){}}
+ let entered='',spawned=false
+ deps['../online/battle']={battle:{room:null,join:async code=>{entered=code;assert.equal(menu.intent.pendingRoomCode,code)}}}
+ const menu=run('ui/menu')
+ window.addEventListener('joined',()=>spawned=true)
+ menu.menu()
+ await el('guest').click()
+ assert.match(deps['../profile/store'].profile.name,/^Operator_\d{4}$/)
+ assert.equal(pages[0].hidden,false)
+ el('code').value='pabc12'
+ await el('fast').click()
+ await new Promise(resolve=>setTimeout(resolve,5))
+ assert.equal(entered,'PABC12');assert.ok(spawned)
+ assert.equal(menu.intent.pendingRoomCode,'')
+ deps['../online/battle'].battle.join=async()=>{throw Error('offline')}
+ el('code').value='PABC13'
+ await el('join').click()
+ document.dispatchEvent(new Event('pointerlockchange'))
+ assert.equal(menu.intent.pendingRoomCode,'PABC13')
+ assert.equal(pages[0].hidden,false)
+ console.log('pending code, immediate guest, scene event and failure routing passed')
+}
+// Exercise the actual update loop with Rapier and Three, without a WebGL context.
+{
+ const blaster=run('weapons/model')
+ const sound={shot(){},click(){},shell(){},rack(){},mag(){}}
+ deps['./model']=blaster
+ deps['./stats']=run('weapons/stats')
+ deps['../audio/sound']={sound}
+ deps['../world/range']=deps['./range']
+ deps['../online/battle']={battle:{room:null,fire:()=>false}}
+ deps['../profile/store']={kit:()=>[0,0,1,0,0,0,0,0],reward(){}}
+ deps['../engine/light']={light(){},lit:()=>true}
+ const sim=run('weapons/system')
+ const s=player.state
+ camera.position.set(0,1.55,-14);camera.rotation.set(0,0,0)
+ Object.assign(s,{speed:0,ads:0,swayX:0,swayY:0,fire:true,tap:true,run:false})
+ sim.refit()
+ const n=scene.children.length
+ for(let i=0;i<100;i++){sim.update(1/60);game.step()}
+ assert.ok(sim.status().ammo<30)
+ assert.equal(scene.children.length,n)
+ sim.resetGuns()
+ assert.equal(sim.status().ammo,30)
+ console.log('pooled laser, continuous fire, casing and decal batches passed')
 }

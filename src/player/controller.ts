@@ -13,6 +13,7 @@ export function look(x: number, y: number) {
 export let teleport = (x: number, z: number) => { };
 export function controller() {
     const s = state, pos = new V(-.13, .05, 13.28), vel = new V(), radius = .29;
+    const temp = new V(), forward = new V(), right = new V(), motion = new V(), probe = new R.Ray(new V(), new V());
     const capsule = (h: number) => new R.Capsule(h / 2 - radius, radius);
     const col = world.createCollider(R.ColliderDesc.capsule(.61, radius).setTranslation(0, .95, 1));
     col.setCollisionGroups(0x0002ffff);
@@ -22,7 +23,9 @@ export function controller() {
     let time = 0, lag = 0;
     let mantle = 0, height = 1.8, eye = 1.62, ground = false, vy = 0, slide = 0, phase = 0, roll = 0, wasLow = false;
     function ray(o: V3, d: V3, len: number) {
-        return world.castRay(new R.Ray(o, d), len, true, undefined, undefined, col)?.toi ?? len;
+        probe.origin = o;
+        probe.dir = d;
+        return world.castRay(probe, len, true, undefined, undefined, col)?.toi ?? len;
     }
     let land = 0, sprint = 0, exhausted = false;
     teleport = (x, z) => {
@@ -43,8 +46,9 @@ export function controller() {
     };
     return (dt: number, busy: boolean) => {
         const key = (name: string) => +keys.has(name);
-        const forward = new V(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)), right = new V(-forward.z, 0, forward.x);
-        const dir = right.clone().multiplyScalar(key('KeyD') - key('KeyA')).addScaledVector(forward, key('KeyW') - key('KeyS')).normalize();
+        forward.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
+        right.set(-forward.z, 0, forward.x);
+        const dir = motion.copy(right).multiplyScalar(key('KeyD') - key('KeyA')).addScaledVector(forward, key('KeyW') - key('KeyS')).normalize();
         const low = !!(key('KeyC') || key('ControlLeft') || key('ControlRight'));
         if (low && !wasLow && ground && s.speed > 5) {
             slide = .78;
@@ -54,11 +58,11 @@ export function controller() {
         slide = Math.max(0, slide - dt);
         let h = low || slide ? 1.04 : 1.8;
         if (h > height)
-            world.intersectionsWithShape(new V(pos.x, pos.y + .91, pos.z), { x: 0, y: 0, z: 0, w: 1 }, capsule(1.8), () => { h = height; return false; }, undefined, undefined, col);
+            world.intersectionsWithShape(temp.set(pos.x, pos.y + .91, pos.z), { x: 0, y: 0, z: 0, w: 1 }, capsule(1.8), () => { h = height; return false; }, undefined, undefined, col);
         if (height !== h) {
             height = h;
             col.setShape(capsule(h));
-            col.setTranslation(pos.clone().add(new V(0, h / 2, 0)));
+            col.setTranslation(temp.set(pos.x, pos.y + h / 2, pos.z));
         }
         s.crouch = height < 1.5;
         s.cooldown = Math.max(0, s.cooldown - dt);
@@ -88,13 +92,13 @@ export function controller() {
         else
             vel.lerp(dir.multiplyScalar((height < 1.5 ? 1.65 : s.ads > .5 ? 2.1 : 3.65 + 3.25 * sprint) / s.weight), 1 - Math.exp(-dt * (ground ? (dir.lengthSq() ? 6 : 8) / s.weight : 1.7)));
         if (keys.delete('Space') && ground && height > 1.5) {
-            const climb = ray(pos.clone().add(new V(0, .72, 0)), forward, .85) < .85 && ray(pos.clone().add(new V(0, 1.32, 0)), forward, .85) === .85;
+            const climb = ray(temp.set(pos.x, pos.y + .72, pos.z), forward, .85) < .85 && ray(temp.set(pos.x, pos.y + 1.32, pos.z), forward, .85) === .85;
             vy = climb ? 6.7 : 5.1;
             if (climb)
                 mantle = .64;
         }
         vy -= 16 * dt;
-        k.computeColliderMovement(col, new V(vel.x * dt, vy * dt, vel.z * dt));
+        k.computeColliderMovement(col, temp.set(vel.x * dt, vy * dt, vel.z * dt));
         const move = k.computedMovement();
         pos.add(move);
         ground = k.computedGrounded();
@@ -107,7 +111,7 @@ export function controller() {
             vy = 0;
         if (vy > 0 && move.y < vy * dt * .5)
             vy = 0;
-        col.setTranslation(new V(pos.x, pos.y + height / 2, pos.z));
+        col.setTranslation(temp.set(pos.x, pos.y + height / 2, pos.z));
         s.speed = Math.hypot(move.x, move.z) / dt;
         s.pose = s.dash ? "HAMLE" : slide ? 'KAYMA' : !ground ? 'HAVADA' : height < 1.5 ? 'ÇÖMELME' : s.run ? 'KOŞU' : 'AYAKTA';
         const prev = phase;

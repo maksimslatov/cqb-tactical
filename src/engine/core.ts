@@ -12,9 +12,6 @@ sun.shadow.normalBias = .014;
 sun.shadow.bias = -.00012;
 sun.shadow.radius = 1.15;
 sun.shadow.camera.updateProjectionMatrix();
-const fill = new T.DirectionalLight(0xacc9e3, .36);
-fill.position.set(-12, 9, 14);
-scene.add(fill, new T.AmbientLight(0xffe1bd, .19));
 // Broad cool skylight and bright roof strips for rough metal reflections.
 const data = new Uint8Array(256 * 128 * 4);
 for (let y = 0; y < 128; y++)
@@ -30,7 +27,7 @@ reflection.needsUpdate = true;
 scene.environment = reflection;
 scene.environmentIntensity = .64;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
-scene.add(sun, sun.target, new T.HemisphereLight(0xcbd8e2, 0x97836e, .82));
+scene.add(sun, sun.target, new T.HemisphereLight(0xcbd8e2, 0xa79983, 1.26));
 scene.background = new T.Color(0x929fa6);
 scene.fog = new T.FogExp2(0x89969c, .021);
 export let world: R.World;

@@ -97,3 +97,4 @@ dialog h2{font-size:24px;margin:12px 0}
 .directory td button{color:var(--amber);border-color:#ffbd5b88}
 #quality{font-size:13px}
 #gpu{font:13px monospace;color:var(--amber)}
+#fps{position:fixed;z-index:5;top:10px;left:12px;background:#07131ddb;color:#bce8cc;font:12px monospace;padding:6px 10px;pointer-events:none}

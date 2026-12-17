@@ -2,7 +2,7 @@ import { snapshot } from '../online/local';
 import { browser, directory } from './directory';
 import { db } from '../online/client';
 import { battle } from '../online/battle';
-import { profile, uid, guns, notify, local, login } from '../profile/store';
+import { profile, uid, linked, guest, guns, notify, local, login } from '../profile/store';
 import { workshop } from './workshop';
 export const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
@@ -12,6 +12,7 @@ const option = (v: string) => new Option(v);
 export const bindings: Record<string, string> = {};
 let page = 0;
 let busy = false;
+export const intent = { pendingRoomCode: "" };
 function action(fn: () => Promise<unknown>) {
     let busy = false;
     return async () => {
@@ -87,8 +88,8 @@ export function menu() {
     ['ÇOK OYUNCULU', 'SİLAH ÖZELLEŞTİRME', 'OPERATÖR', 'LİDERLİK TABLOSU', 'AYARLAR'].forEach((n, i) => button(el('nav'), n, () => open([0, 1, 2, 4, 5][i])));
     el('back').onclick = () => open(page === 6 ? 0 : 3);
     document.addEventListener('pointerlockchange', () => {
-        if (!document.pointerLockElement)
-            open(battle.room ? 0 : 3);
+        if (!document.pointerLockElement && !busy)
+            open(battle.room || intent.pendingRoomCode || page === 0 ? 0 : 3);
     });
     document.addEventListener('keydown', e => {
         if (!busy && e.key === 'Escape' && !document.pointerLockElement && !document.querySelector('dialog[open]'))
@@ -102,29 +103,21 @@ export function menu() {
             if (id === 'guest') {
                 if (busy)
                     return;
-                busy = true;
-                el('fast').textContent = 'Bağlanıyor…';
-                el('setup').inert = true;
-                input('identity').disabled = input('back').disabled = true;
-                try {
-                    const session = login('guest');
-                    open(0);
-                    await session;
-                }
-                finally {
-                    busy = false;
-                    el('setup').inert = false;
-                    input('identity').disabled = input('back').disabled = false;
-                    el('fast').textContent = 'Hızlı misafir girişi';
-                }
-                notify(uid ? 'Oturum hazır' : 'Yerel misafir · Sekmeler arasında oynayabilirsin');
+                intent.pendingRoomCode = input('code').value.trim().toUpperCase();
+                void login('guest');
+                open(0);
+                if (intent.pendingRoomCode)
+                    void join(intent.pendingRoomCode);
                 return;
             }
             if (id !== 'local' || db)
                 await login(id, input('nick').value, input('email').value, input('password').value);
             input('password').value = '';
             open(0);
-            notify('Oturum hazır');
+            if (uid && intent.pendingRoomCode)
+                void join(intent.pendingRoomCode);
+            else
+                notify('Oturum hazır');
         });
     el('identity').onclick = () => open(6);
     el('refresh').onclick = action(async () => {
@@ -138,6 +131,11 @@ export function menu() {
     async function join(code: string) {
         if (busy || battle.room)
             return;
+        intent.pendingRoomCode = code;
+        if (code && !/^(?:P[A-Z0-9]{5}|[0-9A-F]{6})$/.test(code)) {
+            notify('6 karakterli oda kodu girin');
+            return;
+        }
         busy = true;
         const setup = el('setup');
         setup.inert = true;
@@ -146,11 +144,19 @@ export function menu() {
         if (code)
             window.dispatchEvent(new Event('prejoin'));
         try {
-            if (!uid && profile.name === 'Misafir' && (!code || !snapshot(code)))
-                await login('guest');
-            await battle.join(code, map.selectedIndex, input('mode').value);
+            if (!uid && !guest)
+                void login('guest');
+            const ranked = code ? (!code.startsWith('P') && !snapshot(code)) : input('ranked').checked;
+            if (ranked && !uid) {
+                await linked();
+                if (!uid)
+                    throw Error('Bu oda bulut hesabı gerektiriyor. Oda kodun korundu.');
+            }
+            await battle.join(intent.pendingRoomCode, map.selectedIndex, input('mode').value, !ranked);
+            intent.pendingRoomCode = '';
+            input('code').value = '';
             lobby();
-            notify(code ? 'Odaya katıldın' : 'Oda hazır');
+            notify(code ? 'Odaya katıldın' : battle.transport === 'local' ? 'Yerel oda · aynı tarayıcı sekmeleri' : 'Oda hazır');
             if (code)
                 window.dispatchEvent(new Event('joined'));
         }
@@ -167,10 +173,11 @@ export function menu() {
         }
     }
     directory(join);
+    input('code').oninput = () => { intent.pendingRoomCode = input('code').value.trim().toUpperCase(); };
     el('host').onclick = () => join('');
     el('join').onclick = () => {
         const code = input('code').value.trim().toUpperCase();
-        if (!/^[A-F0-9]{6}$/.test(code)) {
+        if (!code) {
             notify('6 karakterli oda kodu girin');
             return;
         }

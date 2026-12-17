@@ -52,7 +52,9 @@ export function operator() {
     }
     const gun = box(arms, .055, -.24, -.52, .094, .135, .76, dark);
     const muzzle = box(arms, .055, -.245, -.95, .055, .055, .18, dark);
-    const flash = new T.PointLight(0xffc05b, 0, 2);
+    const flash = new T.Mesh(new T.OctahedronGeometry(.065), new T.MeshBasicMaterial({ color: 0xffbd50, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0 }));
+    flash.visible = false;
+    flash.raycast = () => { };
     arms.add(flash);
     function dress(v: number[], i: number) {
         helmet.scale.y = [.12, .21, .17][v[4]];
@@ -109,5 +111,5 @@ export function operator() {
         });
         return .76 * (1 - Math.cos(low * 1.17));
     }
-    return { dispose() { vest.material.dispose(); hands.forEach(h => (h.material as T.Material).dispose()); }, root, waist, shoulders, arms, torso, legs, head, flash, dress, animate, fire: () => { recoil = 1; } };
+    return { dispose() { flash.geometry.dispose(); flash.material.dispose(); vest.material.dispose(); hands.forEach(h => (h.material as T.Material).dispose()); }, root, waist, shoulders, arms, torso, legs, head, flash, dress, animate, fire: () => { recoil = 1; } };
 }

@@ -33,7 +33,8 @@ export function resizeFilm(low: boolean) {
     composer.setPixelRatio(low ? 1 : renderer.getPixelRatio());
     composer.setSize(low ? 1 : innerWidth, low ? 1 : innerHeight);
 }
-const prev = new T.Quaternion();
+const fx = document.getElementById('fx') as HTMLInputElement;
+const prev = new T.Quaternion(), delta = new T.Quaternion();
 export function render(active: boolean, dt: number) {
     if (bypass) {
         renderer.setRenderTarget(null);
@@ -46,8 +47,8 @@ export function render(active: boolean, dt: number) {
         return;
     }
     weapon.enabled = active;
-    film.enabled = (document.getElementById("fx") as HTMLInputElement).checked;
-    const q = prev.clone().invert().multiply(camera.quaternion);
+    film.enabled = fx.checked;
+    const q = delta.copy(prev).invert().multiply(camera.quaternion);
     film.uniforms.motion.value.set(q.y, -q.x).multiplyScalar(.09).clampLength(0, .004);
     prev.copy(camera.quaternion);
     film.uniforms.time.value += dt * 33;

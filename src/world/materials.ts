@@ -104,7 +104,7 @@ export function surface(kind: Surface) {
     });
     map.colorSpace = T.SRGBColorSpace;
     const glass = kind === 'glass';
-    const mat = new T.MeshStandardMaterial({ map, bumpMap, roughnessMap, bumpScale: glass ? .004 : .054, metalness: kind === 'rust' ? .65 : .04, transparent: glass, opacity: glass ? .42 : 1, depthWrite: !glass });
+    const mat = new T.MeshStandardMaterial({ emissive: kind === "glass" ? 0x14202a : 0x030403, map, bumpMap, roughnessMap, bumpScale: glass ? .004 : .054, metalness: kind === 'rust' ? .65 : .04, transparent: glass, opacity: glass ? .42 : 1, depthWrite: !glass });
     if (size === 256) {
         bumpMap.dispose();
         roughnessMap.dispose();
