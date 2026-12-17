@@ -1,7 +1,7 @@
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 export const scene = new T.Scene(), camera = new T.PerspectiveCamera(80, 1, .015, 240);
-export const renderer = new T.WebGLRenderer({ antialias: true });
+export const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 document.body.append(renderer.domElement);
 export const sun = new T.DirectionalLight(0xe1eafa, 1.68);
 sun.position.set(11, 32, -14);
@@ -35,12 +35,18 @@ scene.background = new T.Color(0x929fa6);
 scene.fog = new T.FogExp2(0x89969c, .021);
 export let world: R.World;
 export async function init() { await R.init(); world = new R.World({ x: 0, y: -16, z: 0 }); }
+export function replaceWorld() {
+    world.free();
+    world = new R.World({ x: 0, y: -16, z: 0 });
+    renderer.renderLists.dispose();
+}
 export const V = T.Vector3;
 const cube = new T.BoxGeometry(), mats = new Map<number, T.MeshStandardMaterial>();
 export function box(parent: T.Object3D, x: number, y: number, z: number, w: number, h: number, d: number, color: number) {
     if (!mats.has(color))
         mats.set(color, new T.MeshStandardMaterial({ color, roughness: .68, metalness: color < 0x555555 ? .32 : .04 }));
     const m = new T.Mesh(cube, mats.get(color));
+    m.userData.sharedBox = true;
     m.scale.set(w, h, d);
     m.position.set(x, y, z);
     parent.add(m);

@@ -42,3 +42,11 @@ npm test gerçek Rapier ve Web Crypto çalıştırır. Canvas, depolama ve ağ t
 Ana menüdeki **Çok Oyunculu** ekranından hesap girişi, oda kurma ve katılma işlemlerine ulaşılır. **Silah Özelleştirme** ekranında modeli sürükleyerek döndürün ve tekerlekle yakınlaştırın. Silah üstündeki bağlantı noktaları veya sağdaki kategori düğmeleri aynı parça listesini açar. İmleci bir parçanın üzerine getirerek ya da klavyeyle odaklayarak takılı parçaya göre farkları görebilirsiniz.
 
 Kilitli parçalar için açılan pencerede onay, satın alma ve kuşanmayı birlikte gerçekleştirir. İptal ve Escape bakiyeyi değiştirmez. Aynı silaha ait satın alınmış parçaları tekrar kuşanmak ücretsizdir. Operatör öğeleri tüm silahlarda ortaktır.
+
+## Hızlı giriş, lobi ve grafikler
+
+Hızlı misafir girişi otomatik bir çağrı adı verir. Bulut oturumu 950 ms içinde hazır olmazsa veya anonim giriş kapalıysa yerel misafir moduna geçilir. Yerel odalar aynı cihaz, tarayıcı profili ve site adresindeki sekmeler arasında çalışır. Bulut odaları için aktif Supabase oturumu gerekir. Yerel maçlar bulut ödülü üretmez.
+
+Oda tablosu etkin veritabanı kayıtlarını kurucunun Realtime Presence duyurusuyla eşleştirir. Genel oda dizini için Supabase projesinin genel Realtime kanallarına izin vermesi gerekir. Maç kanalı özel kalır. Tablo 7 saniyede bir ve değişikliklerde yenilenir. Son koltuğu veritabanındaki enter_room işlemi ayırır. Katılma tıklaması fare kilidini de ister. Tarayıcı engellerse odadaki çatışmaya giriş düğmesiyle tekrar denenebilir.
+
+Otomatik grafik seçimi ekran kartı bilgisini ve başlangıçtaki kare sürelerini kullanır. Ayarlardan yapılan seçim tarayıcıya kaydedilir. Düşük mod 256 piksel dokularla doğrudan render yapar ve gölgeleri kapatır. Orta mod 512 piksel dokular ve 512 piksel gölge haritaları kullanır. Kare hızı donanıma ve ekran çözünürlüğüne bağlıdır.

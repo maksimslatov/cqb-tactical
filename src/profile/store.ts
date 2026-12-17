@@ -18,10 +18,18 @@ export const equipped = (g: number, k: number) => profile.gear[slot(g, k)] || 0;
 export const kit = (g: number) => labels.map((_, k) => equipped(g, k));
 export const changed = () => window.dispatchEvent(new Event('profile'));
 export function notify(message: string) { document.getElementById('notice')!.textContent = message; }
+let generation = 0;
+export let guest = false;
 export async function local() {
+    const ticket = ++generation;
+    guest = false;
     uid = '';
-    profile = (await readLocal())?.value || fresh();
+    const saved = await readLocal();
+    if (ticket !== generation)
+        return false;
+    profile = saved?.value || fresh();
     changed();
+    return true;
 }
 export async function refresh() {
     const id = uid;
@@ -35,31 +43,62 @@ export async function refresh() {
         changed();
     }
 }
-export async function login(type: string, name: string, email: string, password: string) {
-    if (!db)
-        throw Error('Çevrimdışı mod');
-    const auth = db.auth;
+export async function login(type: string, name = '', email = '', password = '') {
+    const ticket = ++generation;
     if (type === 'local') {
-        await auth.signOut({ scope: 'local' });
+        await db?.auth.signOut({ scope: 'local' });
         return local();
     }
-    const result = type === 'guest' ? await auth.signInAnonymously() : type === 'signup' ? await auth.signUp({ email, password }) : type === 'resume' ? await auth.getSession() : await auth.signInWithPassword({ email, password });
-    if (result.error)
-        throw Error(result.error.message);
-    const session = result.data.session;
-    if (!session) {
-        if (type === 'resume')
+    const quick = type === 'guest';
+    if (quick) {
+        const [a, b] = crypto.getRandomValues(new Uint16Array(2));
+        name = (a % 2 ? 'Ghost_' : 'Operator_') + String(b % 10000).padStart(4, '0');
+    }
+    async function connect() {
+        if (!db)
+            throw Error('Çevrimdışı mod');
+        const auth = db.auth;
+        const result = quick ? await auth.signInAnonymously({ options: { data: { name } } }) : type === 'signup' ? await auth.signUp({ email, password }) : type === 'resume' ? await auth.getSession() : await auth.signInWithPassword({ email, password });
+        if (ticket !== generation)
             return;
-        throw Error('E-posta onayını tamamlayın');
+        if (result.error)
+            throw Error(result.error.message);
+        const session = result.data.session;
+        if (!session) {
+            if (type === 'resume')
+                return;
+            throw Error('E-posta onayını tamamlayın');
+        }
+        await rpc('enter_game', { nickname: type === 'resume' ? '' : name.trim().slice(0, 18) });
+        if (ticket !== generation)
+            return;
+        const { data, error } = await db.from('profiles').select('name,coins,kills,deaths,inventory,gear').eq('id', session.user.id).single();
+        if (error || !data)
+            throw Error(error?.message || 'Profil alınamadı');
+        if (ticket !== generation)
+            return;
+        uid = session.user.id;
+        profile = data;
+        guest = false;
+        changed();
     }
-    await rpc('enter_game', { nickname: type === 'resume' ? '' : name.trim().slice(0, 18) });
-    uid = session.user.id;
+    if (!quick)
+        return connect();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-        await refresh();
+        await Promise.race([connect(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error('timeout')), 950); })]);
     }
-    catch (e) {
-        await local();
-        throw e;
+    catch {
+        if (ticket !== generation)
+            return;
+        generation++;
+        profile = { ...(uid ? fresh() : profile), name };
+        uid = '';
+        guest = true;
+        changed();
+    }
+    finally {
+        clearTimeout(timer);
     }
 }
 export async function equip(g: number, k: number, v: number) {

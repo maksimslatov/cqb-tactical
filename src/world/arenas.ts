@@ -1,7 +1,9 @@
-import { world, scene } from '../engine/core';
+import { world, scene, replaceWorld } from '../engine/core';
 import { block as b, metal } from './ruins';
 import { build, reset, plates } from './range';
-import type { Collider } from '@dimforge/rapier3d-compat';
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { disposeSurfaces } from './materials';
 import type { Object3D } from 'three';
 function walls(w: number, d: number) {
     b(0, -.2, 0, w * 2, .4, d * 2);
@@ -81,33 +83,60 @@ export const starts = [
     [[0, 30], [0, -30], [30, 28], [-30, -28], [-30, 28], [30, -28], [30, 0], [-30, 0]]
 ];
 export let arena = -1;
-const maps = new Map<number, {
-    objects: Object3D[];
-    colliders: Collider[];
-}>();
-export function switchArena(id: number) {
-    if (arena === id)
+let objects: Object3D[] = [];
+function batch(nodes: Object3D[]) {
+    const groups = new Map<string, T.Mesh[]>();
+    for (const m of nodes) {
+        if (!(m instanceof T.Mesh) || !m.userData.staticBlock || m.material.transparent)
+            continue;
+        const key = [m.material.uuid, Math.floor(m.position.x / 12), Math.floor(m.position.z / 12)].join(':');
+        if (!groups.has(key))
+            groups.set(key, []);
+        groups.get(key)!.push(m);
+    }
+    for (const group of groups.values()) {
+        if (group.length < 2)
+            continue;
+        const geometries = group.map(m => { m.updateMatrix(); return m.geometry.applyMatrix4(m.matrix); });
+        const merged = mergeGeometries(geometries);
+        if (!merged)
+            throw Error('Harita geometrisi birleştirilemedi');
+        const mesh = new T.Mesh(merged, group[0].material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        scene.add(mesh);
+        for (const m of group) {
+            m.removeFromParent();
+            m.geometry.dispose();
+        }
+    }
+}
+export function switchArena(id: number, force = false) {
+    if (arena === id && !force)
         return;
-    if (arena === 0)
-        reset();
-    if (!maps.has(id)) {
-        const before = scene.children.length, old = new Set<number>(), colliders: Collider[] = [];
-        world.forEachCollider(c => old.add(c.handle));
-        [build, hangar, district][id]();
-        world.forEachCollider(c => {
-            if (!old.has(c.handle))
-                colliders.push(c);
-        });
-        maps.set(id, { objects: scene.children.slice(before), colliders });
+    if (arena !== -1) {
+        if (arena === 0)
+            reset();
+        plates.clear();
+        for (const obj of objects) {
+            obj.removeFromParent();
+            obj.traverse(m => {
+                if (!(m instanceof T.Mesh) || m.userData.sharedBox)
+                    return;
+                m.geometry.dispose();
+                if (m.material instanceof T.MeshBasicMaterial) {
+                    m.material.map?.dispose();
+                    m.material.dispose();
+                }
+            });
+        }
+        objects = [];
+        disposeSurfaces();
+        replaceWorld();
     }
-    for (const [k, m] of maps) {
-        for (const o of m.objects)
-            o.visible = k === id;
-        for (const c of m.colliders)
-            c.setEnabled(k === id);
-    }
-    for (const plate of plates.values())
-        plate.body.setEnabled(id === 0);
+    const before = scene.children.length;
+    [build, hangar, district][id]();
+    batch(scene.children.slice(before));
+    objects = scene.children.slice(before);
     arena = id;
     world.step();
 }

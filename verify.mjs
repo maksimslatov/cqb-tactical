@@ -62,8 +62,10 @@ for(let i=0;i<246;i++){
 console.log('upper floor',stair.translation())
 assert.ok(stair.translation().y>3.85)
 // Exercise the actual arena switcher on a clean physics world.
-const game=new R.World({x:0,y:-16,z:0})
+let game=new R.World({x:0,y:-16,z:0})
 deps['../engine/core'].world=game
+deps['../engine/core'].replaceWorld=()=>{game.free();game=new R.World({x:0,y:-16,z:0});deps['../engine/core'].world=game}
+deps['three/addons/utils/BufferGeometryUtils.js']=await import('three/addons/utils/BufferGeometryUtils.js')
 deps['./ruins']=run('world/ruins')
 deps['./range']=run('world/range')
 const arenas=run('world/arenas')
@@ -132,6 +134,7 @@ console.log('weapon and operator assembly passed')
  deps['../world/arenas']=arenas
  globalThis.window=new EventTarget()
  const interval=globalThis.setInterval;globalThis.setInterval=()=>0
+ deps['./local']=run('online/local')
  const {battle}=run('online/battle')
  globalThis.setInterval=interval
  arenas.switchArena(1)
@@ -201,4 +204,102 @@ console.log('weapon and operator assembly passed')
  await el('items').children[2].onclick()
  assert.equal(el('buy').disabled,true)
  console.log('workshop cancel, double submit, equip and insufficient funds passed')
+}
+// Quick-login fallback must not be overwritten by a late auth response.
+{
+ let done
+ const client={auth:{signInAnonymously:async()=>({error:Error('disabled')})}}
+ deps['../online/client']={db:client,rpc:async()=>{}}
+ const store=run('profile/store')
+ await store.login('guest')
+ assert.match(store.profile.name,/^(Operator|Ghost)_\d{4}$/)
+ assert.equal(store.uid,'')
+ client.auth.signInAnonymously=()=>new Promise(resolve=>done=resolve)
+ await store.login('guest')
+ const fallback=store.profile.name
+ done({data:{session:{user:{id:'too-late'}}}})
+ await new Promise(resolve=>setTimeout(resolve,0))
+ assert.equal(store.uid,'');assert.equal(store.profile.name,fallback)
+ client.auth.signInAnonymously=async()=>({data:{session:{user:{id:'online'}}}})
+ client.from=()=>({select(){return this},eq(){return this},single:async()=>({data:{...store.profile,name:'Ghost_1001'}})})
+ await store.login('guest')
+ assert.equal(store.uid,'online')
+ console.log('guest disabled, late and successful responses passed')
+}
+{
+ const tabs=Array.from({length:9},()=>run('online/local'))
+ for(const limit of [2,8]){
+ const host=tabs[0],room=await host.localEnter('',1,limit===2?'1v1':'DM','Ghost_0001')
+ for(let i=1;i<limit;i++)await tabs[i].localEnter(room.code,0,'DM','Operator_'+i)
+ assert.equal(host.localRooms()[0].count,limit)
+ await assert.rejects(tabs[limit].localEnter(room.code,0,'DM','overflow'),/dolu/)
+ await host.localEvent(room.code,'hit',tabs[1].peerId,3,0)
+ assert.equal(tabs[1].snapshot(room.code).rows[1].hp,0)
+ await host.localEvent(room.code,'exit')
+ assert.equal(tabs[1].localRooms().length,0)
+ }
+ const orphan=await tabs[0].localEnter('',2,'DM','ghost')
+ const now=Date.now
+ try{Date.now=()=>now()+65000;await tabs[0].pruneLocal();assert.equal(tabs[0].snapshot(orphan.code),undefined)}finally{Date.now=now}
+ console.log('local seats, full rooms, hit, leave and stale-room cleanup passed')
+}
+{
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
+ const q=run('engine/quality')
+ const gl={getExtension:()=>({}),getParameter:()=> 'Intel Iris Xe Graphics'}
+ assert.equal(q.detect(gl),0)
+ assert.equal(q.calibrate(2,25),0)
+ assert.equal(q.presets[0].shadow,0)
+ assert.equal(q.presets[1].ratio,1.25)
+ const sizes=[256,512,256]
+ const mats=deps['./materials']
+ for(const size of sizes){
+ mats.textureSize(size)
+ const m=mats.surface('ground')
+ assert.equal(!!m.bumpMap,size>256)
+ assert.equal(m.map.anisotropy,1)
+ }
+ let released=0
+ mats.surface('ground').map.addEventListener('dispose',()=>released++)
+ arenas.switchArena(0,true)
+ assert.equal(released,1)
+ const count=game.colliders.len()
+ const nodes=scene.children.length
+ for(const id of [1,2,0,2,1,0])arenas.switchArena(id)
+ assert.equal(game.colliders.len(),count)
+ assert.equal(scene.children.length,nodes)
+ console.log('GPU tiers, texture disposal, repeated map reloads passed')
+}
+// Lobby browser matches live presence to active database records.
+{
+ const ui=new Map()
+ function element(){
+ return {children:[],append(x){this.children.push(x)},replaceChildren(){this.children=[]},insertCell(){const cell=element();this.append(cell);return cell}}
+ }
+ globalThis.document={getElementById:id=>{if(!ui.has(id))ui.set(id,element());return ui.get(id)},createElement:element}
+ const events={}
+ const records=[{host:'one',code:'ABC123',mode:'1v1',arena:1},{host:'two',code:'DEF123',mode:'DM',arena:2},{host:'gone',code:'FED001',mode:'DM',arena:2}]
+ const live={one:[{code:'ABC123',owner:'Operator_0001',count:2}],two:[{code:'DEF123',owner:'Ghost_1000',count:2}]}
+ const db={channel(){return {on(e,f,h){events[e]=h;return this},subscribe(fn){fn('SUBSCRIBED')},presenceState(){return live}}},
+ from(){return {select(){return this},is(){return this},gt(){return this},limit:async()=>({data:records})}}}
+ deps['../online/client']={db}
+ deps['../online/battle']={battle:{room:null}}
+ deps['../online/local']=run('online/local')
+ deps['../profile/store']={uid:'third'}
+ const {directory,browser}=run('ui/directory')
+ globalThis.window=new EventTarget();window.setTimeout=setTimeout
+ const interval=globalThis.setInterval;globalThis.setInterval=()=>0
+ let joined=''
+ directory(code=>joined=code);browser(true)
+ globalThis.setInterval=interval
+ await new Promise(resolve=>setTimeout(resolve,10))
+ const rooms=document.getElementById('rooms')
+ assert.equal(rooms.children.length,2)
+ assert.ok(rooms.children[0].children[0].children[0].disabled)
+ const cells=rooms.children[1].children
+ assert.deepEqual(cells.slice(1).map(x=>x.textContent),['DEF123','Ghost_1000','Endüstriyel DM','DM','2/8'])
+ cells[0].children[0].onclick();assert.equal(joined,'DEF123')
+ delete live.two;events.presence();await new Promise(resolve=>setTimeout(resolve,180))
+ assert.equal(rooms.children.length,1)
+ console.log('live lobby table, join action, full and ghost rooms passed')
 }

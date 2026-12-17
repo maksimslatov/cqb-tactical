@@ -2,14 +2,16 @@
 <body><main id="menu">
 <header><h1>SAHA <b>07</b></h1><button id="back">← ANA MENÜ</button><span id="account"></span></header>
 <section>
-<article hidden><div class="title"><h2>Çok oyunculu</h2><button id="identity">Hesap / Giriş</button></div>
-<div class="columns" id="setup"><div class="panel"><small>01 / YENİ OTURUM</small><h3>Oda kur</h3>
+<article hidden><div class="title"><h2>Çok oyunculu</h2><button id="fast">Hızlı misafir girişi</button><button id="identity">Hesap / Giriş</button></div>
+<div id="setup"><div class="columns"><div class="panel"><small>01 / YENİ OTURUM</small><h3>Oda kur</h3>
 <label>Harita<select id="map"><option>07 · Antrenman</option><option>12 · Hangar</option><option>31 · Yerleşke</option></select></label>
 <label>Mod<select id="mode"><option>1v1</option><option>DM</option></select></label>
 <button id="host" class="primary">Oda oluştur →</button></div>
 <div class="panel"><small>02 / MEVCUT OTURUM</small><h3>Odaya katıl</h3>
 <div class="row"><input id="code" placeholder="ODA KODU" aria-label="Oda kodu" maxlength="6"><button id="join">Katıl →</button></div>
-<button id="list">Açık odaları listele</button><div id="rooms"></div></div></div>
+</div></div>
+<div class="panel directory"><div class="title"><h3>Açık odalar</h3><span id="roomStatus" role="status"></span><button id="list">↻ Yenile</button></div>
+<div class="scroll"><table><thead><tr><th>Katıl</th><th>Oda kodu</th><th>Kurucu</th><th>Harita</th><th>Mod</th><th>Oyuncu</th></tr></thead><tbody id="rooms"></tbody></table></div></div></div>
 <div id="lobby" hidden class="panel"><pre id="roster"></pre><button id="copy">Kodu kopyala</button> <button id="leave">Odadan çık</button>
 <button id="start" class="primary" disabled>Hazırlanıyor…</button></div></article>
 <article hidden><div class="title"><h2>Silah özelleştirme</h2><select aria-label="Silah" id="weapon"></select></div><div id="guns"></div></article>
@@ -20,8 +22,8 @@
 <label>Hassasiyet<input id="sens" type="range" min="2" max="30" value="10"></label>
 <label>Görüş <span id="degrees">80°</span><input id="fov" type="range" min="60" max="110" value="80"></label>
 <label>Ses<input id="volume" type="range" value="38"></label>
-<label>Grafik<select id="quality"><option>Yüksek</option><option>Orta</option><option>Düşük</option></select></label>
-<label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><button id="reset">Hedefleri sıfırla</button><div id="bindings"></div></article>
+<label>Grafik<select id="quality"><option>Otomatik</option><option>Düşük · Patates PC / 60+ FPS hedefi</option><option>Orta</option><option>Yüksek</option><option>Bodycam Ultra</option></select></label>
+<p id="gpu"></p><label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><button id="reset">Hedefleri sıfırla</button><div id="bindings"></div></article>
 <article hidden><small>07 / KİMLİK</small><h2>Hesap</h2>
 <div id="auth"><input id="nick" placeholder="Çağrı adı" maxlength="18"><button id="guest">Hızlı misafir girişi</button>
 <input id="email" type="email" placeholder="E-posta"><input id="password" type="password" autocomplete="current-password" placeholder="Şifre">

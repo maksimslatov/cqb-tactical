@@ -1,3 +1,5 @@
+import { snapshot } from '../online/local';
+import { browser, directory } from './directory';
 import { db } from '../online/client';
 import { battle } from '../online/battle';
 import { profile, uid, guns, notify, local, login } from '../profile/store';
@@ -9,6 +11,7 @@ export const map = el('map') as HTMLSelectElement;
 const option = (v: string) => new Option(v);
 export const bindings: Record<string, string> = {};
 let page = 0;
+let busy = false;
 function action(fn: () => Promise<unknown>) {
     let busy = false;
     return async () => {
@@ -35,6 +38,7 @@ function button(parent: HTMLElement, text: string, on: () => void) {
 }
 function open(i: number) {
     page = i;
+    browser(i === 0);
     document.querySelectorAll('article').forEach((a, j) => a.hidden = j !== i);
     el('back').hidden = i === 3;
     el('menu').classList.toggle('home', i === 3);
@@ -46,6 +50,7 @@ function open(i: number) {
 function draw() {
     el('account').textContent = (uid ? 'BULUT' : 'YEREL') + '  /  ' + profile.name + '   ·   ' + profile.coins + ' ₵  ·  ' + profile.kills + ' K / ' + profile.deaths + ' D';
     workshop(page, weapon.selectedIndex);
+    el('fast').hidden = !!uid || !!battle.room;
     el('auth').hidden = !!uid;
     el('local').textContent = uid ? 'Çıkış yap ve yerel moda dön' : 'Yerel misafir olarak devam et';
     input('reset').disabled = !!battle.room || map.selectedIndex !== 0;
@@ -55,10 +60,11 @@ export function scoreboard() {
 }
 function lobby() {
     const r = battle.room;
+    el('fast').hidden = !!uid || !!r;
     el('setup').hidden = !!r;
     el('lobby').hidden = !r;
     input('identity').disabled = !!r;
-    input('start').disabled = !!r?.winner;
+    input('start').disabled = !!r && (!battle.me || !!r.winner);
     el('start').textContent = r?.winner ? 'Maç tamamlandı' : 'Çatışmaya gir';
     if (r) {
         map.selectedIndex = r.arena;
@@ -80,16 +86,40 @@ export function menu() {
     solo.title = 'Poligon';
     ['ÇOK OYUNCULU', 'SİLAH ÖZELLEŞTİRME', 'OPERATÖR', 'LİDERLİK TABLOSU', 'AYARLAR'].forEach((n, i) => button(el('nav'), n, () => open([0, 1, 2, 4, 5][i])));
     el('back').onclick = () => open(page === 6 ? 0 : 3);
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement)
-        open(battle.room ? 0 : 3); });
+    document.addEventListener('pointerlockchange', () => {
+        if (!document.pointerLockElement)
+            open(battle.room ? 0 : 3);
+    });
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && !document.pointerLockElement && !document.querySelector('dialog[open]'))
+        if (!busy && e.key === 'Escape' && !document.pointerLockElement && !document.querySelector('dialog[open]'))
             open(3);
     });
+    el('fast').onclick = () => el('guest').click();
     for (const id of ['guest', 'signup', 'login', 'local'])
         el(id).onclick = action(async () => {
             if (battle.room)
                 throw Error('Önce odadan çıkın');
+            if (id === 'guest') {
+                if (busy)
+                    return;
+                busy = true;
+                el('fast').textContent = 'Bağlanıyor…';
+                el('setup').inert = true;
+                input('identity').disabled = input('back').disabled = true;
+                try {
+                    const session = login('guest');
+                    open(0);
+                    await session;
+                }
+                finally {
+                    busy = false;
+                    el('setup').inert = false;
+                    input('identity').disabled = input('back').disabled = false;
+                    el('fast').textContent = 'Hızlı misafir girişi';
+                }
+                notify(uid ? 'Oturum hazır' : 'Yerel misafir · Sekmeler arasında oynayabilirsin');
+                return;
+            }
             if (id !== 'local' || db)
                 await login(id, input('nick').value, input('email').value, input('password').value);
             input('password').value = '';
@@ -105,36 +135,47 @@ export function menu() {
             throw error;
         el('leaders').textContent = 'OPERATÖR           K / D / GALİBİYET\n' + data.map(p => p.name.padEnd(18) + ' ' + p.kills + ' / ' + p.deaths + ' / ' + p.wins).join('\n');
     });
-    const join = async (code: string) => {
-        if (!uid) {
-            open(6);
-            throw Error('Misafir veya e-posta ile giriş yapın');
-        }
+    async function join(code: string) {
+        if (busy || battle.room)
+            return;
+        busy = true;
+        const setup = el('setup');
+        setup.inert = true;
+        input('identity').disabled = input('fast').disabled = input('back').disabled = true;
         notify('Bağlanıyor…');
-        await battle.join(code, map.selectedIndex, input('mode').value);
-        notify('Oda hazır');
-        lobby();
-    };
-    el('host').onclick = action(() => join(''));
-    el('join').onclick = action(async () => {
-        const code = input('code').value.trim().toUpperCase();
-        if (!/^[A-F0-9]{6}$/.test(code))
-            throw Error('6 karakterli oda kodu girin');
-        await join(code);
-    });
-    el('list').onclick = action(async () => {
-        if (!db || !uid) {
-            open(6);
-            throw Error('Çevrimiçi giriş gerekli');
+        if (code)
+            window.dispatchEvent(new Event('prejoin'));
+        try {
+            if (!uid && profile.name === 'Misafir' && (!code || !snapshot(code)))
+                await login('guest');
+            await battle.join(code, map.selectedIndex, input('mode').value);
+            lobby();
+            notify(code ? 'Odaya katıldın' : 'Oda hazır');
+            if (code)
+                window.dispatchEvent(new Event('joined'));
         }
-        const { data, error } = await db.from('lobbies').select('*').is('winner', null).gt('expires', new Date().toISOString()).limit(30);
-        if (error)
-            throw error;
-        el('rooms').replaceChildren();
-        for (const r of data)
-            button(el('rooms'), r.code + ' · ' + r.mode + ' · ' + map.options[r.arena].text, action(() => join(r.code)));
-        notify(data.length + ' açık oda');
-    });
+        catch (e) {
+            window.dispatchEvent(new Event('joinfailed'));
+            const message = (e as Error).message;
+            notify(message.includes('no rows') ? 'Oda kapandı veya kod geçersiz' : message);
+        }
+        finally {
+            busy = false;
+            setup.inert = false;
+            input('identity').disabled = !!battle.room;
+            input('fast').disabled = input('back').disabled = false;
+        }
+    }
+    directory(join);
+    el('host').onclick = () => join('');
+    el('join').onclick = () => {
+        const code = input('code').value.trim().toUpperCase();
+        if (!/^[A-F0-9]{6}$/.test(code)) {
+            notify('6 karakterli oda kodu girin');
+            return;
+        }
+        void join(code);
+    };
     el('copy').onclick = action(async () => { await navigator.clipboard.writeText(battle.room!.code); notify('Kopyalandı'); });
     el('leave').onclick = action(async () => { await battle.leave(); notify('Odadan ayrıldın'); });
     const commands = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyX', 'KeyC', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'ShiftLeft', 'Space', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
@@ -176,5 +217,5 @@ export function menu() {
     window.addEventListener('battle', lobby);
     weapon.addEventListener('change', draw);
     map.onchange = draw;
-    void local().then(() => db && navigator.onLine ? login('resume', '', '', '') : undefined).catch(() => notify('Yerel mod · Bulut bağlantısı kurulamadı'));
+    void local().then(current => current && db && navigator.onLine ? login('resume', '', '', '') : undefined).catch(() => notify('Yerel mod · Bulut bağlantısı kurulamadı'));
 }

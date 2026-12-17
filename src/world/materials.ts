@@ -1,12 +1,38 @@
 import * as T from 'three';
 type Surface = 'wall' | 'ground' | 'rust' | 'timber' | 'glass';
 const cache = new Map<Surface, T.MeshStandardMaterial>();
-const size = 1024;
+let size = 512;
+function releaseMaps(m: T.MeshStandardMaterial) {
+    m.map?.dispose();
+    m.bumpMap?.dispose();
+    m.roughnessMap?.dispose();
+}
+export function disposeSurfaces() {
+    for (const m of cache.values()) {
+        releaseMaps(m);
+        m.dispose();
+    }
+    cache.clear();
+}
+export function textureSize(n: number) {
+    if (n === size)
+        return;
+    size = n;
+    for (const [kind, old] of [...cache]) {
+        cache.delete(kind);
+        const fresh = surface(kind);
+        releaseMaps(old);
+        old.copy(fresh);
+        old.needsUpdate = true;
+        fresh.dispose();
+        cache.set(kind, old);
+    }
+}
 let seed = 7729;
 const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
 function field() {
     const a = new Float32Array(size * size);
-    for (let n = 4; n <= 512; n *= 2) {
+    for (let n = 4; n <= size / 2; n *= 2) {
         const grid = Float32Array.from({ length: n * n }, () => random() - .5);
         const gain = 1 / Math.pow(n / 4, .43);
         for (let y = 0; y < size; y++) {
@@ -31,8 +57,8 @@ export function surface(kind: Surface) {
     const imgs = maps.map(c => c.createImageData(size, size));
     const [base, stain] = palettes[kind], a = field(), b = field();
     for (let i = 0; i < a.length; i++) {
-        const x = i % size, y = i >> 10, grain = random() - .5;
-        const wood = kind === 'timber', joint = kind === 'ground' && (x % 512 < 3 || y % 512 < 3);
+        const x = i % size, y = Math.floor(i / size), grain = random() - .5;
+        const wood = kind === 'timber', joint = kind === 'ground' && (x % (size / 2) < 3 || y % (size / 2) < 3);
         const stripe = wood ? Math.sin(y * .36 + a[i] * 11) * .23 : 0;
         const f = a[i] + grain * .11 + stripe;
         const peel = Math.min(1, Math.max(0, (f - .18) * 17));
@@ -73,12 +99,17 @@ export function surface(kind: Surface) {
     const [map, bumpMap, roughnessMap] = maps.map(c => {
         const t = new T.CanvasTexture(c.canvas);
         t.wrapS = t.wrapT = T.RepeatWrapping;
-        t.anisotropy = 4;
+        t.anisotropy = size >= 1024 ? 4 : 1;
         return t;
     });
     map.colorSpace = T.SRGBColorSpace;
     const glass = kind === 'glass';
     const mat = new T.MeshStandardMaterial({ map, bumpMap, roughnessMap, bumpScale: glass ? .004 : .054, metalness: kind === 'rust' ? .65 : .04, transparent: glass, opacity: glass ? .42 : 1, depthWrite: !glass });
+    if (size === 256) {
+        bumpMap.dispose();
+        roughnessMap.dispose();
+        mat.bumpMap = mat.roughnessMap = null;
+    }
     cache.set(kind, mat);
     return mat;
 }
@@ -88,6 +119,8 @@ export function finish(m: T.Mesh<T.BoxGeometry, T.MeshStandardMaterial>, kind: S
         const x = p.getX(i) * m.scale.x + m.position.x, y = p.getY(i) * m.scale.y + m.position.y, z = p.getZ(i) * m.scale.z + m.position.z;
         uv.setXY(i, (n.getX(i) ? z : x) / 3, (n.getY(i) ? z : y) / 3);
     }
+    m.userData.sharedBox = false;
+    m.userData.staticBlock = true;
     m.material = surface(kind);
     return m;
 }

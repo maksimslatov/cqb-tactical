@@ -36,10 +36,38 @@ lamp.shadow.normalBias = .012;
 scene.add(lamp, lamp.target);
 lamp.visible = cone.visible = false;
 export function toggle() { lamp.visible = cone.visible = !lamp.visible; }
+let level = 1, nextCheck = 0;
+const facing = new V(), relative = new V();
+export function lightLevel(q: number) {
+    level = q;
+    nextCheck = 0;
+    lamp.castShadow = q > 0;
+    lamp.shadow.map?.dispose();
+    lamp.shadow.map = null;
+    lamp.shadow.mapSize.setScalar(q < 2 ? 512 : 1024);
+    dust.visible = q > 0;
+    for (const pool of pools)
+        pool.visible = q > 0;
+    for (const shaft of shafts)
+        shaft.visible = q > 0;
+}
 let time = 0;
 export function light(dt: number, anchor: T.Vector3, tuck: number, limit: number) {
     time += dt;
-    dust.position.set(.09 * Math.sin(time * .5), .11 * Math.sin(time * .36), .05 * Math.cos(time));
+    cone.visible = level > 0 && lamp.visible;
+    if (level && time >= nextCheck) {
+        nextCheck = time + .17;
+        camera.getWorldDirection(facing);
+        shafts.forEach((shaft, i) => {
+            relative.copy(shaft.position).sub(camera.position);
+            const near = relative.lengthSq() < (level === 1 ? 144 : 625);
+            const visible = near && (relative.dot(facing) > -2 || relative.lengthSq() < 18);
+            shaft.visible = dust.children[i].visible = visible;
+            pools[i].visible = near;
+        });
+    }
+    if (level && dust.children.some(m => m.visible))
+        dust.position.set(.09 * Math.sin(time * .5), .11 * Math.sin(time * .36), .05 * Math.cos(time));
     if (!lamp.visible)
         return;
     const d = new V(0, tuck * .95, -1).normalize().applyQuaternion(camera.quaternion);

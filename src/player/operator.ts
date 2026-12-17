@@ -109,5 +109,5 @@ export function operator() {
         });
         return .76 * (1 - Math.cos(low * 1.17));
     }
-    return { root, waist, shoulders, arms, torso, legs, head, flash, dress, animate, fire: () => { recoil = 1; } };
+    return { dispose() { vest.material.dispose(); hands.forEach(h => (h.material as T.Material).dispose()); }, root, waist, shoulders, arms, torso, legs, head, flash, dress, animate, fire: () => { recoil = 1; } };
 }

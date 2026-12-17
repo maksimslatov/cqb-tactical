@@ -1,3 +1,6 @@
+import { presets, detect, calibrate } from './engine/quality';
+import { textureSize } from './world/materials';
+import { lightLevel } from './engine/light';
 import { menu, bindings, map, scoreboard } from './ui/menu';
 import { battle } from './online/battle';
 import { arena, switchArena, starts } from './world/arenas';
@@ -20,26 +23,46 @@ const weapon = el('weapon') as HTMLSelectElement, quality = el('quality') as HTM
 await init();
 overlay.environment = scene.environment;
 overlay.environmentIntensity = 1.2;
-switchArena(0);
-const move = controller();
-let active = false, dirty = true;
+let active = false, dirty = true, connecting = false;
 renderer.autoClear = false;
+let automatic = detect(renderer.getContext()), frames = 0, since = 0, done = false;
+try {
+    const q = Number(localStorage.getItem('saha.quality'));
+    if (Number.isInteger(q) && q >= 0 && q <= 4)
+        quality.selectedIndex = q;
+}
+catch { }
 function resize() {
     dirty = true;
-    const q = quality.selectedIndex;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, [1.75, 1.15, .85][q]));
+    const q = quality.selectedIndex ? quality.selectedIndex - 1 : automatic;
+    const preset = presets[q];
+    textureSize(preset.size);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, preset.ratio));
     renderer.setSize(innerWidth, innerHeight);
-    resizeFilm();
+    resizeFilm(q === 0);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
-    renderer.shadowMap.enabled = q !== 2;
+    renderer.shadowMap.enabled = q > 0;
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
-    sun.shadow.mapSize.setScalar(q ? 1536 : 3072);
+    sun.shadow.mapSize.setScalar(preset.shadow || 512);
+    lightLevel(q);
+    (el('fx') as HTMLInputElement).disabled = q === 0;
+    el('gpu').textContent = (quality.selectedIndex ? 'Manuel' : 'Otomatik') + ' · ' + preset.name + ' · ' + preset.size + ' px doku';
 }
 resize();
+switchArena(0);
+let move = controller();
 window.onresize = resize;
-quality.onchange = resize;
+quality.onchange = () => {
+    try {
+        localStorage.setItem('saha.quality', String(quality.selectedIndex));
+    }
+    catch { }
+    frames = 0;
+    done = false;
+    resize();
+};
 el('volume').oninput = () => sound.volume(val('volume') / 100);
 sound.volume(val('volume') / 100);
 el('fov').oninput = () => el('degrees').textContent = val('fov') + '°';
@@ -48,15 +71,17 @@ el('reset').onclick = () => { reset(); dirty = true; el('reset').textContent = '
 function stage(id: number, force = false) {
     if (id === arena && !force)
         return;
-    switchArena(id);
+    resetGuns();
+    switchArena(id, force);
+    move = controller();
     relight(id);
     s.stage = id;
-    resetGuns();
     refit();
     const [x, z] = starts[id][0];
     teleport(x, z);
     dirty = true;
 }
+window.addEventListener('depart', () => stage(0, true));
 window.addEventListener('arena', () => { stage(battle.room!.arena, true); });
 window.addEventListener('spawn', resetGuns);
 menu();
@@ -68,8 +93,14 @@ start.onclick = () => {
     void sound.start();
     renderer.domElement.requestPointerLock();
 };
-document.onpointerlockchange = () => {
-    active = document.pointerLockElement === renderer.domElement;
+// Request pointer lock in the click handler while browser activation is valid.
+window.addEventListener('prejoin', () => {
+    connecting = true;
+    void sound.start();
+    renderer.domElement.requestPointerLock()?.catch(() => { });
+});
+function locked() {
+    active = !connecting && document.pointerLockElement === renderer.domElement;
     el('menu').hidden = active;
     el('hud').hidden = !active;
     keys.clear();
@@ -78,7 +109,20 @@ document.onpointerlockchange = () => {
     dirty = true;
     start.textContent = battle.room?.winner ? 'Maç tamamlandı' : 'Devam et';
     el('reset').textContent = 'Hedefleri sıfırla';
-};
+}
+;
+document.onpointerlockchange = locked;
+window.addEventListener('joined', () => {
+    connecting = false;
+    locked();
+    if (!active)
+        el('notice').textContent = 'Bağlantı hazır · Fareyi etkinleştirmek için çatışmaya gir';
+});
+window.addEventListener('joinfailed', () => {
+    connecting = false;
+    if (document.pointerLockElement)
+        document.exitPointerLock();
+});
 const resolveKey = (key: string) => Object.keys(bindings).find(k => bindings[k] === key) ?? (key === 'ControlLeft' || key === 'ControlRight' ? key : '');
 document.onkeydown = e => {
     if (!active || e.repeat)
@@ -131,13 +175,15 @@ window.onblur = () => {
     if (active)
         document.exitPointerLock();
 };
+let lastInfo = '', lastScore = '';
 let last = performance.now(), acc = 0;
 function frame(now: number) {
     const dt = Math.min(.06, (now - last) / 1000);
     last = now;
     battle.tick(dt, status().index, active);
     if (active) {
-        el('board').textContent = battle.room ? scoreboard() : profile.name + ' · ' + profile.coins + ' ₵';
+        if (!el('board').hidden)
+            el('board').textContent = battle.room ? scoreboard() : profile.name + ' · ' + profile.coins + ' ₵';
         el('dead').textContent = battle.alive ? '' : battle.room?.winner ? 'Maç tamamlandı' : 'Yeniden doğuyorsun…';
     }
     if (active && battle.alive) {
@@ -155,8 +201,31 @@ function frame(now: number) {
         camera.updateProjectionMatrix();
         el('cross').style.setProperty('--gap', w.gap + 'px');
         el('cross').style.opacity = String(1 - s.ads);
-        el('info').innerHTML = (cover.blocked ? 'NAMLU KAPALI' : cover.extension > .4 ? 'SİPER' : w.reload ? 'DOLDURULUYOR' : s.pose) + ' &nbsp; ' + weapon.selectedOptions[0].text + '<br><strong>' + w.ammo + '</strong> / ' + w.max;
-        el('score').textContent = (battle.me ? 'HP ' + battle.me.hp + ' · ' + battle.me.kills + 'K / ' + battle.me.deaths + 'D' : arena === 0 ? 'HEDEF ' + hits + ' / ' + plates.size : 'KEŞİF') + ' · ' + Math.floor(s.stamina) + '% · ' + profile.coins + ' ₵' + (s.cooldown ? ' · X ' + s.cooldown.toFixed(1) : '');
+        const info = (cover.blocked ? 'NAMLU KAPALI' : cover.extension > .4 ? 'SİPER' : w.reload ? 'DOLDURULUYOR' : s.pose) + ' &nbsp; ' + weapon.selectedOptions[0].text + '<br><strong>' + w.ammo + '</strong> / ' + w.max;
+        if (info !== lastInfo) {
+            el('info').innerHTML = info;
+            lastInfo = info;
+        }
+        const score = (battle.me ? 'HP ' + battle.me.hp + ' · ' + battle.me.kills + 'K / ' + battle.me.deaths + 'D' : arena === 0 ? 'HEDEF ' + hits + ' / ' + plates.size : 'KEŞİF') + ' · ' + Math.floor(s.stamina) + '% · ' + profile.coins + ' ₵' + (s.cooldown ? ' · X ' + s.cooldown.toFixed(1) : '');
+        if (score !== lastScore) {
+            el('score').textContent = score;
+            lastScore = score;
+        }
+    }
+    if (!quality.selectedIndex && !done && !document.hidden) {
+        dirty = true;
+        if (++frames === 10)
+            since = now;
+        if (frames >= 45) {
+            done = true;
+            const fps = 35000 / Math.max(1, now - since);
+            const next = calibrate(automatic, fps);
+            if (next !== automatic) {
+                automatic = next;
+                resize();
+            }
+            el('gpu').textContent += ' · ' + Math.round(fps) + ' FPS başlangıç';
+        }
     }
     if (active || dirty) {
         dirty = false;

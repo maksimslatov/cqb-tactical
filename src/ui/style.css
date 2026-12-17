@@ -83,3 +83,17 @@ dialog h2{font-size:24px;margin:12px 0}
 #cross i{position:absolute;width:2px;height:7px;background:white;box-shadow:0 0 2px black;transform:rotate(var(--r,0deg)) translateY(var(--gap))}
 #cross i:nth-child(2){--r:90deg}#cross i:nth-child(3){--r:180deg}#cross i:nth-child(4){--r:270deg}
 @media(max-width:850px){.columns,#bench{grid-template-columns:100%}#display{min-height:370px}#account{font-size:10px}#nodes button{padding:8px;font-size:10px}#back{font-size:11px;padding:8px}h1{white-space:nowrap}}
+#setup .panel{padding:18px 22px}
+#setup .directory{margin-top:18px}
+#setup .directory button{margin:0;width:auto;white-space:nowrap}
+#setup .directory .title{flex-wrap:wrap}
+.scroll{overflow:auto;max-height:42vh}
+#roomStatus{font:13px monospace;color:var(--muted)}
+.directory table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}
+.directory th{position:sticky;top:0;background:#19262c;font-size:12px;color:var(--muted);letter-spacing:1px}
+.directory th,.directory td{padding:11px;border-bottom:1px solid var(--edge)}
+.directory tr:hover{background:#ffffff08}
+.directory td:first-child{width:1%}
+.directory td button{color:var(--amber);border-color:#ffbd5b88}
+#quality{font-size:13px}
+#gpu{font:13px monospace;color:var(--amber)}

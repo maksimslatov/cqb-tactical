@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { box } from '../engine/core';
-import { surface } from '../world/materials';
 const colors = [0x20262a, 0xa78c62, 0x343b40, 0xa76943];
 const finishes = new Map<number, T.MeshStandardMaterial>();
 export function paint(i: number) {
@@ -21,7 +20,20 @@ export function paint(i: number) {
             }
             mat.map = new T.CanvasTexture(a);
         }
-        finishes.set(i, i === 3 ? surface('rust') : mat);
+        if (i === 3) {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 128;
+            const c = canvas.getContext('2d')!;
+            c.fillStyle = '#ead4ac';
+            c.fillRect(0, 0, 128, 128);
+            for (let j = 0; j < 720; j++) {
+                c.fillStyle = j % 2 ? '#744434' : '#534d49';
+                c.fillRect(j * 47 % 128, Math.floor(j * j * .33) % 128, 4, 6);
+            }
+            mat.map = new T.CanvasTexture(canvas);
+            mat.roughness = .76;
+        }
+        finishes.set(i, mat);
     }
     return finishes.get(i)!;
 }

@@ -27,9 +27,24 @@ const film = new ShaderPass({
 });
 for (const pass of [new RenderPass(scene, camera), weapon, film, new OutputPass()])
     composer.addPass(pass);
-export function resizeFilm() { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
+let bypass = false;
+export function resizeFilm(low: boolean) {
+    bypass = low;
+    composer.setPixelRatio(low ? 1 : renderer.getPixelRatio());
+    composer.setSize(low ? 1 : innerWidth, low ? 1 : innerHeight);
+}
 const prev = new T.Quaternion();
 export function render(active: boolean, dt: number) {
+    if (bypass) {
+        renderer.setRenderTarget(null);
+        renderer.clear();
+        renderer.render(scene, camera);
+        if (active) {
+            renderer.clearDepth();
+            renderer.render(overlay, view);
+        }
+        return;
+    }
     weapon.enabled = active;
     film.enabled = (document.getElementById("fx") as HTMLInputElement).checked;
     const q = prev.clone().invert().multiply(camera.quaternion);
