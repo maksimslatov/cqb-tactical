@@ -94,8 +94,10 @@ export function switchArena(id: number) {
         const before = scene.children.length, old = new Set<number>(), colliders: Collider[] = [];
         world.forEachCollider(c => old.add(c.handle));
         [build, hangar, district][id]();
-        world.forEachCollider(c => { if (!old.has(c.handle))
-            colliders.push(c); });
+        world.forEachCollider(c => {
+            if (!old.has(c.handle))
+                colliders.push(c);
+        });
         maps.set(id, { objects: scene.children.slice(before), colliders });
     }
     for (const [k, m] of maps) {

@@ -1,8 +1,7 @@
 import { db } from '../online/client';
 import { battle } from '../online/battle';
-import { profile, uid, kit, choices, labels, slot, guns, equip, notify, local, login } from '../profile/store';
-import { preview } from './preview';
-import { state } from '../player/controller';
+import { profile, uid, guns, notify, local, login } from '../profile/store';
+import { workshop } from './workshop';
 export const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const weapon = el('weapon') as HTMLSelectElement;
@@ -37,45 +36,20 @@ function button(parent: HTMLElement, text: string, on: () => void) {
 function open(i: number) {
     page = i;
     document.querySelectorAll('article').forEach((a, j) => a.hidden = j !== i);
-    document.querySelectorAll('nav button').forEach((b, j) => b.classList.toggle('selected', j === i));
+    el('back').hidden = i === 3;
+    el('menu').classList.toggle('home', i === 3);
+    notify('');
     if (i === 4)
         el('refresh').click();
     draw();
 }
 function draw() {
-    const g = weapon.selectedIndex, v = kit(g);
     el('account').textContent = (uid ? 'BULUT' : 'YEREL') + '  /  ' + profile.name + '   ·   ' + profile.coins + ' ₵  ·  ' + profile.kills + ' K / ' + profile.deaths + ' D';
-    for (const id of ['parts', 'shop', 'outfit'])
-        el(id).replaceChildren();
-    el('stats').textContent = guns[g] + '  /  ' + [34, 48, 25, 100, 38][g] + ' hasar · ' + Math.round(100 * state.weight) + '% yük';
-    labels.forEach((name, k) => {
-        const l = document.createElement('label'), select = document.createElement('select');
-        l.append(name, select);
-        el(k < 4 ? 'parts' : 'outfit').append(l);
-        choices[k].forEach((title, j) => {
-            const owned = !j || profile.inventory.includes(slot(g, k) + '-' + j);
-            select.add(option(title + (owned ? '' : ' · 25 ₵')));
-            if (!owned)
-                button(el('shop'), (k < 4 ? guns[g] : 'Operatör') + '  /  ' + title + '   · 25 ₵', action(async () => { await equip(g, k, j); open(k < 4 ? 1 : 2); notify(title + ' takıldı'); }));
-        });
-        select.selectedIndex = v[k];
-        select.onchange = action(async () => {
-            const n = select.selectedIndex;
-            select.selectedIndex = v[k];
-            if (n && !profile.inventory.includes(slot(g, k) + '-' + n)) {
-                open(3);
-                notify(titleFor(k, n) + ' için mağazadan satın al');
-                return;
-            }
-            await equip(g, k, n);
-        });
-    });
+    workshop(page, weapon.selectedIndex);
     el('auth').hidden = !!uid;
     el('local').textContent = uid ? 'Çıkış yap ve yerel moda dön' : 'Yerel misafir olarak devam et';
     input('reset').disabled = !!battle.room || map.selectedIndex !== 0;
-    preview(page, g);
 }
-const titleFor = (k: number, v: number) => choices[k][v];
 export function scoreboard() {
     return 'OPERATÖR            K   D   HP\n' + battle.rows.map(r => r.name.padEnd(18) + ' ' + String(r.kills).padStart(2) + '  ' + String(r.deaths).padStart(2) + '  ' + r.hp).join('\n');
 }
@@ -85,7 +59,7 @@ function lobby() {
     el('lobby').hidden = !r;
     input('identity').disabled = !!r;
     input('start').disabled = !!r?.winner;
-    el('start').textContent = r ? 'Çatışmaya gir' : 'Tek kişilik / Devam';
+    el('start').textContent = r?.winner ? 'Maç tamamlandı' : 'Çatışmaya gir';
     if (r) {
         map.selectedIndex = r.arena;
         el('roster').textContent = r.code + ' · ' + r.mode + ' · ' + battle.online + ' çevrimiçi\n' + map.selectedOptions[0].text + ' · ' + (r.mode === 'DM' ? 15 : 5) + ' öldürme\n' + scoreboard();
@@ -94,7 +68,24 @@ function lobby() {
 }
 export function menu() {
     guns.forEach(n => weapon.add(option(n)));
-    ['Oyna', 'Cephanelik', 'Operatör', 'Mağaza', 'Liderlik', 'Ayarlar', 'Hesap'].forEach((n, i) => button(el('nav'), n, () => open(i)));
+    const solo = button(el('nav'), 'TEK KİŞİLİK', () => {
+        if (battle.room) {
+            open(0);
+            notify('Poligona geçmek için önce odadan çıkın');
+            return;
+        }
+        map.selectedIndex = 0;
+        el('start').click();
+    });
+    solo.title = 'Poligon';
+    ['ÇOK OYUNCULU', 'SİLAH ÖZELLEŞTİRME', 'OPERATÖR', 'LİDERLİK TABLOSU', 'AYARLAR'].forEach((n, i) => button(el('nav'), n, () => open([0, 1, 2, 4, 5][i])));
+    el('back').onclick = () => open(page === 6 ? 0 : 3);
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement)
+        open(battle.room ? 0 : 3); });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !document.pointerLockElement && !document.querySelector('dialog[open]'))
+            open(3);
+    });
     for (const id of ['guest', 'signup', 'login', 'local'])
         el(id).onclick = action(async () => {
             if (battle.room)
@@ -179,12 +170,11 @@ export function menu() {
     }
     catch { }
     bind();
-    open(0);
+    open(3);
     lobby();
     window.addEventListener('profile', draw);
     window.addEventListener('battle', lobby);
     weapon.addEventListener('change', draw);
     map.onchange = draw;
-    window.addEventListener('resize', () => preview(page, weapon.selectedIndex));
     void local().then(() => db && navigator.onLine ? login('resume', '', '', '') : undefined).catch(() => notify('Yerel mod · Bulut bağlantısı kurulamadı'));
 }

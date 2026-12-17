@@ -36,3 +36,9 @@ Vite çıktısı `dist/` altındadır. `Saha07.html` ayrı bir çevrimdışı s�
 Sunucuda fizik simülasyonu yoktur. Değiştirilmiş istemci isabet onayını reddedebilir, konumunu yanlış bildirebilir veya anlaşmalı oyuncular ödül toplayabilir. Antrenman isabetlerinde sunucu hedef numarasını ve ödül sıklığını doğrular. Yerel HKDF, AES-GCM ve HMAC koruması tarayıcıyı kontrol eden kişiye karşı güven sınırı oluşturmaz. Yerel depolama silinirse yerel ilerleme kaybolur.
 
 npm test gerçek Rapier ve Web Crypto çalıştırır. Canvas, depolama ve ağ testlerinde tarayıcı veya taşıma katmanı taklit edilir. Canlı PostgreSQL, RLS, WebGL ve iki istemcili maç ayrıca sınanmalıdır.
+
+## Özelleştirme ve satın alma
+
+Ana menüdeki **Çok Oyunculu** ekranından hesap girişi, oda kurma ve katılma işlemlerine ulaşılır. **Silah Özelleştirme** ekranında modeli sürükleyerek döndürün ve tekerlekle yakınlaştırın. Silah üstündeki bağlantı noktaları veya sağdaki kategori düğmeleri aynı parça listesini açar. İmleci bir parçanın üzerine getirerek ya da klavyeyle odaklayarak takılı parçaya göre farkları görebilirsiniz.
+
+Kilitli parçalar için açılan pencerede onay, satın alma ve kuşanmayı birlikte gerçekleştirir. İptal ve Escape bakiyeyi değiştirmez. Aynı silaha ait satın alınmış parçaları tekrar kuşanmak ücretsizdir. Operatör öğeleri tüm silahlarda ortaktır.

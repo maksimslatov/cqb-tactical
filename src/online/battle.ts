@@ -31,6 +31,10 @@ type Pose = {
     yaw: number;
     pitch: number;
     lean: number;
+    speed?: number;
+    phase?: number;
+    run?: boolean;
+    ads?: number;
     low: boolean;
     dash: boolean;
     gun: number;
@@ -55,13 +59,21 @@ function drop(id: string) {
 function receive(p: Pose) {
     if (!p || typeof p.low !== "boolean" || typeof p.dash !== "boolean" || p.id === uid || !battle.rows.some(r => r.player === p.id) || ![p.x, p.y, p.z, p.yaw, p.pitch, p.lean].every(n => Number.isFinite(n) && Math.abs(n) < 250) || !Number.isInteger(p.gun) || p.gun < 0 || p.gun > 4 || !Array.isArray(p.gear) || p.gear.length !== 8 || !p.gear.every((v, i) => Number.isInteger(v) && choices[i][v]))
         return;
+    if ([p.speed, p.phase, p.ads].some(v => v !== undefined && !Number.isFinite(v)))
+        return;
     let peer = peers.get(p.id);
     if (!peer) {
         const model = operator();
         scene.add(model.root);
+        model.root.rotation.y = p.yaw;
         model.root.position.set(p.x, p.y, p.z);
         peer = { model, pose: p, last: 0, style: '' };
         peers.set(p.id, peer);
+    }
+    if (p.phase !== undefined && peer.pose.phase !== undefined && Math.floor(p.phase / Math.PI) !== Math.floor(peer.pose.phase / Math.PI) && !p.dash) {
+        const d = camera.position.distanceTo(peer.model.root.position);
+        if (d < 22)
+            sound.step(battle.room?.arena === 1 && p.y > 1.9 ? 'metal' : 'concrete', p.speed ?? 3, p.low, !!p.run, .7 / (1 + .06 * d * d));
     }
     peer.pose = p;
     peer.last = performance.now();
@@ -80,7 +92,8 @@ function shot(p: {
     if (!peer || !Array.isArray(p.end) || p.end.length !== 3 || !p.end.every(n => Number.isFinite(n) && Math.abs(n) < 300))
         return;
     const flash = peer.model.flash, origin = flash.getWorldPosition(new V());
-    flash.intensity = p.quiet ? 0 : 3;
+    peer.model.fire();
+    flash.intensity = p.quiet ? 0 : 6;
     sound.shot(peer.pose.gun, !!p.quiet, Math.min(.82, 5 / Math.max(1, origin.distanceTo(camera.position))));
     const line = new T.Line(new T.BufferGeometry().setFromPoints([origin, new V().fromArray(p.end)]), new T.LineBasicMaterial({ color: 0xfcd889 }));
     scene.add(line);
@@ -220,7 +233,7 @@ export const battle = {
             if (history.length > 10)
                 history.shift();
             const { x, y, z } = camera.position;
-            void channel.send({ type: 'broadcast', event: 'pose', payload: { id: uid, x, y, z, yaw: s.yaw, pitch: s.pitch, lean: cover.side, low: s.crouch, dash: !!s.dash, gun, gear: kit(gun) } });
+            void channel.send({ type: 'broadcast', event: 'pose', payload: { id: uid, x: s.feet.x, y: s.feet.y + 1.51, z: s.feet.z, yaw: Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw)), pitch: s.pitch, lean: s.lean, speed: s.speed, run: s.run, phase: s.phase, ads: s.ads, low: s.crouch, dash: !!s.dash, gun, gear: kit(gun) } });
         }
         if (this.me && !this.me.hp && !pending && !this.room.winner && Date.parse(this.me.ready) < Date.now()) {
             pending = true;
@@ -229,15 +242,11 @@ export const battle = {
         for (const [id, { model: m, pose: p, last }] of peers) {
             const row = this.rows.find(r => r.player === id);
             m.root.visible = !!row?.hp && performance.now() - last < 3000;
-            const target = new V(p.x, p.y, p.z), distance = m.root.position.distanceTo(target);
-            m.root.position.lerp(target, distance > 4 ? 1 : 1 - Math.exp(-dt * (p.dash ? 30 : 17)));
-            m.root.rotation.y += Math.sin(p.yaw - m.root.rotation.y) * (1 - Math.exp(-dt * 22));
-            if (Math.cos(p.yaw - m.root.rotation.y) < -.95)
-                m.root.rotation.y = p.yaw;
-            m.torso.rotation.z = damp(m.torso.rotation.z, -p.lean * .42, 12, dt);
-            m.arms.rotation.x = m.head.rotation.x = p.pitch;
-            m.root.scale.y = damp(m.root.scale.y, p.low ? .61 : 1, 15, dt);
-            m.legs.forEach((leg, i) => leg.rotation.x = Math.sin(performance.now() * .013 + i * Math.PI) * Math.min(.42, distance));
+            const target = new V(p.x, p.y, p.z);
+            const travel = Math.hypot(p.x - m.root.position.x, p.z - m.root.position.z) * 12;
+            target.y -= m.animate(p, dt, travel);
+            const snap = m.root.position.distanceTo(target) > 4;
+            m.root.position.lerp(target, snap ? 1 : 1 - Math.exp(-dt * (p.dash ? 30 : 18)));
             m.flash.intensity *= Math.exp(-dt * 36);
         }
     },
@@ -262,7 +271,11 @@ export const battle = {
         return !!victim;
     }
 };
-setInterval(() => { if (battle.room)
-    resync(); }, 4500);
-setInterval(() => { if (battle.room && !battle.room.winner)
-    void rpc('pulse').catch(fail); }, 20000);
+setInterval(() => {
+    if (battle.room)
+        resync();
+}, 4500);
+setInterval(() => {
+    if (battle.room && !battle.room.winner)
+        void rpc('pulse').catch(fail);
+}, 20000);

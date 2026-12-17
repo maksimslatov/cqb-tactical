@@ -13,8 +13,16 @@ function uniform(index: number) {
 }
 export function operator() {
     const root = new T.Group(), torso = new T.Group(), head = new T.Group(), arms = new T.Group();
-    root.add(torso);
-    torso.add(head, arms);
+    const waist = new T.Group(), shoulders = new T.Group();
+    root.add(waist);
+    waist.add(torso);
+    torso.add(shoulders);
+    waist.position.y = -.72;
+    torso.position.y = .72;
+    shoulders.position.y = -.29;
+    arms.position.y = .29;
+    shoulders.add(arms);
+    torso.add(head);
     const dark = 0x20262a, cloth = 0x52574a;
     const suit = [box(torso, 0, -.46, 0, .43, .65, .29, cloth)];
     const vest = box(torso, 0, -.43, 0, .49, .48, .34, dark);
@@ -23,12 +31,17 @@ export function operator() {
     box(head, 0, .043, -.14, .27, .079, .038, 0x3e4d50);
     const helmet = box(head, 0, .176, 0, .335, .16, .33, cloth);
     const mask = box(head, 0, -.06, -.15, .2, .13, .09, dark);
-    const legs: T.Mesh[] = [], hands: T.Mesh[] = [];
+    const legs: T.Group[] = [], hands: T.Mesh[] = [];
     for (const side of [-1, 1]) {
-        const leg = box(root, side * .134, -1.12, 0, .197, .76, .237, cloth);
-        legs.push(leg);
-        suit.push(leg);
-        box(root, side * .134, -1.45, -.04, .206, .16, .32, dark);
+        const hip = new T.Group(), knee = new T.Group();
+        hip.position.set(side * .13, -.72, 0);
+        root.add(hip);
+        knee.position.y = -.38;
+        hip.add(knee);
+        legs.push(hip);
+        suit.push(box(hip, 0, -.19, 0, .19, .39, .22, cloth), box(knee, 0, -.18, 0, .16, .36, .19, cloth));
+        box(knee, 0, -.02, -.09, .17, .14, .085, dark);
+        box(knee, 0, -.35, -.04, .20, .13, .31, dark);
         const arm = box(arms, side * .262, -.34, -.206, .15, .16, .55, cloth);
         suit.push(arm);
         const glove = box(arms, side * .133, -.32, -.483, .17, .15, .145, dark);
@@ -53,5 +66,48 @@ export function operator() {
         muzzle.position.z = -.54 - gun.scale.z / 2;
         flash.position.copy(muzzle.position);
     }
-    return { root, arms, torso, legs, head, flash, dress };
+    let recoil = 0, phase = 0, gait = 0, low = 0;
+    const damp = T.MathUtils.damp;
+    function animate(p: {
+        yaw: number;
+        pitch: number;
+        lean: number;
+        low: boolean;
+        dash: boolean;
+        speed?: number;
+        run?: boolean;
+        phase?: number;
+        ads?: number;
+    }, dt: number, travel: number) {
+        const turn = (n: number) => Math.atan2(Math.sin(n), Math.cos(n));
+        const speed = Math.min(10, Math.max(0, p.speed ?? travel));
+        const aim = Math.min(1, Math.max(0, p.ads ?? 0));
+        const pitch = T.MathUtils.clamp(p.pitch, -1.38, 1.38);
+        const run = p.run || p.dash;
+        root.rotation.y += turn(p.yaw - root.rotation.y) * (1 - Math.exp(-dt * (run ? 10 : 6)));
+        waist.rotation.y += turn(p.yaw - root.rotation.y - waist.rotation.y) * (1 - Math.exp(-dt * 30));
+        waist.rotation.z = damp(waist.rotation.z, -T.MathUtils.clamp(p.lean, -.6, .6) * .95, 15, dt);
+        waist.rotation.x = damp(waist.rotation.x, pitch * .16, 16, dt);
+        head.rotation.x = damp(head.rotation.x, pitch * .84, 23, dt);
+        shoulders.rotation.x = damp(shoulders.rotation.x, pitch * .84 - (run ? .38 : 0) + recoil * .17, 24, dt);
+        recoil *= Math.exp(-dt * 15);
+        low = damp(low, +p.low, 14, dt);
+        gait = damp(gait, Math.min(1, speed / 4), 14, dt);
+        phase += speed * 2.6 * dt;
+        if (p.phase !== undefined)
+            phase += turn(p.phase - phase) * (1 - Math.exp(-dt * 12));
+        const rise = .025 * gait * Math.abs(Math.sin(phase));
+        waist.position.y = -.72 + rise;
+        shoulders.position.y = damp(shoulders.position.y, -.29 + aim * .15 + rise, 14, dt);
+        shoulders.position.z = recoil * .075;
+        shoulders.rotation.z = damp(shoulders.rotation.z, run ? -.32 : 0, 14, dt);
+        legs.forEach((hip, i) => {
+            const swing = Math.sin(phase + i * Math.PI) * gait;
+            const bend = low * 1.17;
+            hip.rotation.x = bend + swing * (run ? .64 : .39);
+            hip.children[0].rotation.x = -2 * bend - Math.max(0, -swing) * .62;
+        });
+        return .76 * (1 - Math.cos(low * 1.17));
+    }
+    return { root, waist, shoulders, arms, torso, legs, head, flash, dress, animate, fire: () => { recoil = 1; } };
 }

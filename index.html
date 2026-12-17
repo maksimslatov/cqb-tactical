@@ -1,37 +1,42 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SAHA 07 • Operasyon</title></head>
-<body><main id="menu"><header><h1>SAHA <b>07</b></h1><div id="account">Sistem yükleniyor…</div></header>
-<nav id="nav"></nav>
+<body><main id="menu">
+<header><h1>SAHA <b>07</b></h1><button id="back">← ANA MENÜ</button><span id="account"></span></header>
 <section>
-<article>
-<small>01 / OPERASYON</small><h2>Görev seç</h2>
-<div id="setup">
+<article hidden><div class="title"><h2>Çok oyunculu</h2><button id="identity">Hesap / Giriş</button></div>
+<div class="columns" id="setup"><div class="panel"><small>01 / YENİ OTURUM</small><h3>Oda kur</h3>
 <label>Harita<select id="map"><option>07 · Antrenman</option><option>12 · Hangar</option><option>31 · Yerleşke</option></select></label>
 <label>Mod<select id="mode"><option>1v1</option><option>DM</option></select></label>
-<button id="host">Oda kur</button> <button id="list">Açık odalar</button>
-<div id="rooms"></div>
-<div class="row"><input id="code" placeholder="ODA KODU" maxlength="6"><button id="join">Katıl →</button></div></div>
-<div id="lobby" hidden><p id="roster"></p><button id="copy">Kodu kopyala</button> <button id="leave">Odadan çık</button></div>
-<button id="start" disabled>Hazırlanıyor…</button>
-<p>WASD hareket · Shift koş · C çömel / kay · X hamle<br>Q / E eğil · Boşluk zıpla · R doldur · F fener · 1–5 silah<br>Sol tık ateş · Sağ tık nişan · Tab skor · Esc menü</p>
-<button id="reset">Hedefleri sıfırla</button> <button id="identity">Hesap / Giriş</button></article>
-<article hidden><small>02 / TEÇHİZAT</small><h2>Cephanelik</h2>
-<label>Silah<select id="weapon"></select></label><div id="parts"></div><p id="stats"></p></article>
-<article hidden><small>03 / PERSONEL</small><h2>Operatör</h2><div id="outfit"></div></article>
-<article hidden><small>04 / TEDARİK</small><h2>Mağaza</h2><p>Her parça 25 coin. Satın aldığın parça otomatik takılır.</p><div id="shop"></div></article>
+<button id="host" class="primary">Oda oluştur →</button></div>
+<div class="panel"><small>02 / MEVCUT OTURUM</small><h3>Odaya katıl</h3>
+<div class="row"><input id="code" placeholder="ODA KODU" aria-label="Oda kodu" maxlength="6"><button id="join">Katıl →</button></div>
+<button id="list">Açık odaları listele</button><div id="rooms"></div></div></div>
+<div id="lobby" hidden class="panel"><pre id="roster"></pre><button id="copy">Kodu kopyala</button> <button id="leave">Odadan çık</button>
+<button id="start" class="primary" disabled>Hazırlanıyor…</button></div></article>
+<article hidden><div class="title"><h2>Silah özelleştirme</h2><select aria-label="Silah" id="weapon"></select></div><div id="guns"></div></article>
+<article hidden><h2>Operatör</h2><div id="operator"></div></article>
+<article id="home"><small>TAKTİK ANTRENMAN &nbsp; / &nbsp; CQB</small><nav id="nav"></nav></article>
 <article hidden><small>05 / GLOBAL</small><h2>Liderlik</h2><button id="refresh">Yenile</button><pre id="leaders"></pre></article>
 <article hidden><small>06 / SİSTEM</small><h2>Ayarlar</h2>
 <label>Hassasiyet<input id="sens" type="range" min="2" max="30" value="10"></label>
 <label>Görüş <span id="degrees">80°</span><input id="fov" type="range" min="60" max="110" value="80"></label>
 <label>Ses<input id="volume" type="range" value="38"></label>
 <label>Grafik<select id="quality"><option>Yüksek</option><option>Orta</option><option>Düşük</option></select></label>
-<label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><div id="bindings"></div></article>
+<label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><button id="reset">Hedefleri sıfırla</button><div id="bindings"></div></article>
 <article hidden><small>07 / KİMLİK</small><h2>Hesap</h2>
 <div id="auth"><input id="nick" placeholder="Çağrı adı" maxlength="18"><button id="guest">Hızlı misafir girişi</button>
 <input id="email" type="email" placeholder="E-posta"><input id="password" type="password" autocomplete="current-password" placeholder="Şifre">
 <button id="login">Giriş</button> <button id="signup">Kayıt ol</button></div>
 <button id="local">Çevrimdışı oyna</button><p>Yerel envanter ve bulut hesabı ayrı kaydedilir. Misafir oturumundan çıkarsan hesabına erişimini kaybedebilirsin.</p></article>
-<footer id="notice" role="status">Yerel antrenman ve çevrimiçi çatışma</footer></section>
-<aside hidden id="preview"></aside>
+<div id="bench" hidden><div id="display"><div id="preview"></div><svg id="lines" aria-hidden="true"></svg><div id="nodes"></div><small id="hint">SÜRÜKLE · DÖNDÜR &nbsp; / &nbsp; TEKERLEK · YAKINLAŞTIR</small></div>
+<div class="panel" id="inventory"><div id="slots"></div><h3 id="category"></h3><div id="items"></div><div id="stats"></div></div></div></section>
+<footer id="notice" role="status"></footer>
+<dialog id="purchase" aria-labelledby="question">
+<small>TEDARİK &nbsp; / &nbsp; ONAY</small><h2 id="question">Satın Almak İstiyor Musunuz?</h2>
+<div id="sample"></div><h3 id="itemName"></h3><p id="impact"></p><div id="compare"></div>
+<div class="cost"><span>Fiyat <b>25 ₵</b></span><span id="balance"></span></div>
+<p id="warning" role="status"></p><div class="row"><button id="cancel">Hayır, İptal</button><button class="primary" id="buy">Evet, Satın Al</button></div>
+</dialog>
+
 </main>
 <div id="hud" hidden><div id="cross"><i></i><i></i><i></i><i></i></div><div id="info"></div><div id="score"></div><pre id="board" hidden></pre><div id="dead"></div></div>
 <script type="module">import('/src/main.ts').catch(e=>{document.querySelector('#notice').textContent=e.message;console.error(e)})</script></body></html>

@@ -80,16 +80,32 @@ export const sound = {
     rack() { rush(5400, .17, .33); ring(1190, .09, .14); click(.088); thump(197, .09, .24, .09); },
     ping() { ring(995, .74, .22); ring(2410, .49, .12); },
     shell() { ring(3370, .15, .052); ring(5120, .094, .035, .014); rush(8600, .02, .083); },
-    step(floor: 'metal' | 'rubble' | 'concrete', speed: number) {
-        const v = Math.min(1, speed / 5);
-        thump(99, .17, .39 * v);
-        rush(750, .24, .52 * v);
-        rush(2300, .15, .25 * v, .056);
-        if (floor === 'metal')
-            ring(302, .43, .14 * v);
+    step(floor: 'metal' | 'rubble' | 'concrete', speed: number, low = false, run = false, volume = 1) {
+        const pace = Math.min(speed / 6, 1), v = (low ? .28 : run ? 1 : .72) * (.45 + .65 * pace) * volume;
+        const variation = .92 + Math.random() * .16, heel = (low ? 75 : run ? 123 : 99) * variation;
+        thump(heel, .2, .52 * v);
+        thump(heel * .68, .13, .23 * v, .045);
+        rush(530, .16, v * .63);
+        // Band-limited sole scrape, delayed toe contact and loose equipment.
+        let fast = 0, slow = 0;
+        layer(.24, .47 * v, t => {
+            const n = noise();
+            fast += (n - fast) * (.32 + pace * .12);
+            slow += (n - slow) * .071;
+            return (fast - slow) * Math.min(1, t * 110);
+        }, low ? .073 : .04);
+        rush(1980 * variation, .12, .23 * v, .09);
+        ring(1680 * variation, .056, .045 * v, .028);
+        ring(2670 * variation, .067, .035 * v, .095);
+        if (run)
+            rush(3400, .16, .135 * v, .116);
+        if (floor === 'metal') {
+            ring(287, .39, .15 * v);
+            ring(642, .18, .065 * v, .04);
+        }
         if (floor === 'rubble')
-            for (let i = 0; i < 8; i++)
-                rush(5900, .055, .14 * v, Math.random() * .17);
+            for (let i = 0; i < 7; i++)
+                rush(5400, .056, .15 * v, Math.random() * .16);
     },
     slide() { rush(2650, .95, .53); rush(470, .83, .61, .12); }
 };

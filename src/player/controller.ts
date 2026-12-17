@@ -3,7 +3,7 @@ import R from '@dimforge/rapier3d-compat';
 import { world, camera, V, damp } from '../engine/core';
 import { sound } from '../audio/sound';
 export const keys = new Set<string>();
-export const state = { stage: 0, weight: 1, stamina: 100, dash: 0, cooldown: 0, crouch: false, yaw: 0, pitch: 0, up: 0, side: 0, swayX: 0, swayY: 0, speed: 0, ads: 0, pose: 'AYAKTA', run: false, aim: false, fire: false, tap: false };
+export const state = { stage: 0, feet: new V(), phase: 0, lean: 0, weight: 1, stamina: 100, dash: 0, cooldown: 0, crouch: false, yaw: 0, pitch: 0, up: 0, side: 0, swayX: 0, swayY: 0, speed: 0, ads: 0, pose: 'AYAKTA', run: false, aim: false, fire: false, tap: false };
 export function look(x: number, y: number) {
     state.yaw -= x;
     state.pitch = Math.max(-1.48, Math.min(1.48, state.pitch - y));
@@ -27,6 +27,9 @@ export function controller() {
     let land = 0, sprint = 0, exhausted = false;
     teleport = (x, z) => {
         pos.set(x, .08, z);
+        s.feet.copy(pos);
+        s.speed = s.lean = s.phase = phase = 0;
+        s.run = s.crouch = false;
         vel.setScalar(0);
         vy = land = slide = s.dash = s.cooldown = mantle = sprint = 0;
         s.stamina = 100;
@@ -111,7 +114,7 @@ export function controller() {
         if (ground && !slide)
             phase += s.speed * dt * 2.6;
         if (Math.floor(prev / Math.PI) !== Math.floor(phase / Math.PI))
-            sound.step(s.stage === 1 ? (pos.y > .3 ? 'metal' : 'concrete') : s.stage === 2 ? 'rubble' : pos.x < -5 && pos.x > -8 && pos.z > 6 && pos.z < 12 ? 'metal' : (pos.z < 2 || pos.z > 13.6 && pos.y < 1) ? 'rubble' : 'concrete', s.speed);
+            sound.step(s.stage === 1 ? (pos.y > .3 ? 'metal' : 'concrete') : s.stage === 2 ? 'rubble' : pos.x < -5 && pos.x > -8 && pos.z > 6 && pos.z < 12 ? 'metal' : (pos.z < 2 || pos.z > 13.6 && pos.y < 1) ? 'rubble' : 'concrete', s.speed, s.crouch, s.run);
         sound.room(s.stage === 1 || (s.stage === 2 ? Math.abs(Math.abs(pos.z) - 17) < 6 && Math.abs(Math.abs(pos.x) - 18) < 7 : pos.z > 3 && pos.z < 15 && Math.abs(pos.x) < 8));
         const bob = ground && !slide ? Math.min(s.speed, 7) * (1 - s.ads * .88) : 0;
         eye = damp(eye, pos.y + height - .29, ground ? 18 : 30, dt);
@@ -120,7 +123,9 @@ export function controller() {
         time += dt;
         const breath = (1 - s.ads * .76);
         camera.position.y += .009 * Math.sin(time * 1.7) * breath;
-        const offset = peek(forward, right, slide ? 0 : key('KeyE') - key('KeyQ'), s.ads > .45, dt);
+        s.feet.copy(pos);
+        s.phase = phase % (Math.PI * 2);
+        const offset = s.lean = peek(forward, right, slide ? 0 : key('KeyE') - key('KeyQ'), s.ads > .45, dt);
         lag = damp(lag, Math.max(-.045, Math.min(.045, s.swayX)), 20, dt);
         const jitter = (Math.sin(41 * time) + .6 * Math.sin(61 * time)) * (.00036 + bob * .00012) * breath;
         camera.rotation.set(s.pitch + s.up - land * .28 + jitter + .002 * Math.sin(time * 1.7) * breath, s.yaw + s.side + lag * breath, roll - offset * .31 + Math.sin(phase) * bob * .002 + jitter, 'YXZ');

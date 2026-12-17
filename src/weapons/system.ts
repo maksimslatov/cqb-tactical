@@ -1,3 +1,4 @@
+import { weight, kick as impulse, vertical, lateral } from './stats';
 import { kit, reward } from '../profile/store';
 import { battle } from '../online/battle';
 import { cover, clearance, distance } from '../player/cover';
@@ -18,7 +19,7 @@ export const zoom = () => [1.32, 1.45, 1.48, 2, 4][kit(index)[0]];
 export function refit() {
     guns.forEach((g, i) => g.fit(kit(i)));
     const v = kit(index);
-    s.weight = [1, 1.16, .87, 1.32, .77][index] + v[0] * .026 + (v[1] === 1 ? .065 : v[1] * .012) + v[2] * .02;
+    s.weight = weight(index, v);
 }
 window.addEventListener('profile', refit);
 export function resetGuns() {
@@ -27,11 +28,14 @@ export function resetGuns() {
     holes.splice(0).forEach(m => m.removeFromParent());
     cases.splice(0).forEach(c => { world.removeRigidBody(c.body); c.m.removeFromParent(); });
     laser.visible = tracer.visible = false;
+    blast.intensity = spark.intensity = 0;
 }
 let index = 0, cool = 0, kick = 0, reload = 0, duration = 0, swap = 0, clock = 0, bloom = 0, flash = 0;
 const holes: T.Mesh[] = [], circle = new T.CircleGeometry(.035, 10), char = new T.MeshBasicMaterial({ color: 0x211b18 });
-const tracer = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffde85, transparent: true, opacity: .55 }));
-scene.add(tracer);
+const tracer = new T.Line(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffde85, transparent: true, opacity: .89, blending: T.AdditiveBlending, depthWrite: false }));
+const blast = new T.PointLight(0xffb057, 0, 4.5);
+const spark = new T.PointLight(0xffd38b, 0, 1.8);
+scene.add(tracer, blast, spark);
 tracer.visible = false;
 const brass = new T.CylinderGeometry(.009, .009, .036, 10), gold = new T.MeshStandardMaterial({ color: 0xd7a342, metalness: .55 });
 const cases: {
@@ -91,6 +95,8 @@ function shoot() {
                 holes.shift()!.removeFromParent();
         }
     }
+    blast.position.copy(origin);
+    spark.position.copy(end).addScaledVector(ray, -.12);
     tracer.geometry.dispose();
     tracer.geometry = new T.BufferGeometry().setFromPoints([origin, end]);
     const start = new V(.24, -.14, -.34).applyQuaternion(camera.quaternion).add(camera.position);
@@ -100,8 +106,8 @@ function shoot() {
     const m = new T.Mesh(brass, gold);
     scene.add(m);
     cases.push({ m, body, age: 0, vy: 0 });
-    s.up += [.025, .049, .017, .095, .061][p] * (v[1] === 2 ? .65 : 1) * a;
-    s.side += (v[2] === 2 ? .55 : 1) * (Math.sin(ammo[p] * 1.3) * .009 + (Math.random() - .5) * .015) * a;
+    s.up += impulse[p] * vertical(v) * a;
+    s.side += lateral(v) * (Math.sin(ammo[p] * 1.3) * .009 + (Math.random() - .5) * .015) * a;
     bloom = Math.min(1, bloom + .38);
 }
 export function update(dt: number) {
@@ -158,6 +164,10 @@ export function update(dt: number) {
         s.tap = false;
     tracer.visible = flash > 0;
     g.flash.visible = tracer.visible && v[1] !== 1;
+    const pulse = Math.max(0, flash / .046) ** 2;
+    blast.intensity = v[1] === 1 ? 0 : pulse * 13;
+    spark.intensity = pulse * 2;
+    tracer.material.opacity = .92 * Math.sqrt(pulse);
     g.flash.rotation.z = clock * 97;
     for (let i = cases.length - 1; i >= 0; i--) {
         const c = cases[i], v = c.body.linvel().y;

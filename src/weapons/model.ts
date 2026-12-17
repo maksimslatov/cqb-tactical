@@ -68,7 +68,7 @@ export function model(i: number) {
     const flash = new T.Group();
     flash.position.z = end;
     root.add(flash);
-    const light = new T.PointLight(0xffaa37, 1, .95);
+    const light = new T.PointLight(0xffbf64, 1.8, 1.4);
     flash.add(light);
     for (let i = 0; i < 14; i++) {
         const m = new T.Mesh(new T.OctahedronGeometry(.012), new T.MeshBasicMaterial({ color: i % 2 ? 0xffaf34 : 0xffffcb, transparent: true, opacity: .84, blending: T.AdditiveBlending }));

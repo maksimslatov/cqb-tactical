@@ -2,6 +2,7 @@ import { menu, bindings, map, scoreboard } from './ui/menu';
 import { battle } from './online/battle';
 import { arena, switchArena, starts } from './world/arenas';
 import { teleport } from './player/controller';
+import { overlay } from "./weapons/model";
 import { resetGuns, refit, zoom } from './weapons/system';
 import { profile } from './profile/store';
 import './ui/style.css';
@@ -17,6 +18,8 @@ const el = (id: string) => document.getElementById(id)!;
 const val = (id: string) => +(el(id) as HTMLInputElement).value;
 const weapon = el('weapon') as HTMLSelectElement, quality = el('quality') as HTMLSelectElement, start = el('start') as HTMLButtonElement;
 await init();
+overlay.environment = scene.environment;
+overlay.environmentIntensity = 1.2;
 switchArena(0);
 const move = controller();
 let active = false, dirty = true;
@@ -32,7 +35,7 @@ function resize() {
     renderer.shadowMap.enabled = q !== 2;
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
-    sun.shadow.mapSize.setScalar(q ? 1024 : 2048);
+    sun.shadow.mapSize.setScalar(q ? 1536 : 3072);
 }
 resize();
 window.onresize = resize;
@@ -59,8 +62,12 @@ window.addEventListener('spawn', resetGuns);
 menu();
 refit();
 start.disabled = false;
-start.onclick = () => { if (!battle.room)
-    stage(map.selectedIndex); void sound.start(); renderer.domElement.requestPointerLock(); };
+start.onclick = () => {
+    if (!battle.room)
+        stage(map.selectedIndex);
+    void sound.start();
+    renderer.domElement.requestPointerLock();
+};
 document.onpointerlockchange = () => {
     active = document.pointerLockElement === renderer.domElement;
     el('menu').hidden = active;
@@ -94,8 +101,11 @@ document.onkeydown = e => {
         weapon.dispatchEvent(new Event('change'));
     }
 };
-document.onkeyup = e => { keys.delete(resolveKey(e.code)); if (e.code === 'Tab')
-    el('board').hidden = true; };
+document.onkeyup = e => {
+    keys.delete(resolveKey(e.code));
+    if (e.code === 'Tab')
+        el('board').hidden = true;
+};
 document.onmousemove = e => {
     if (!active)
         return;

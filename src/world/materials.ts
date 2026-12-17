@@ -38,11 +38,11 @@ export function surface(kind: Surface) {
         const peel = Math.min(1, Math.max(0, (f - .18) * 17));
         const pits = grain < -.47 ? 24 : 0;
         const val = b[i] * 45 + grain * 31 + stripe * 74 - pits - (joint ? 40 : 0);
-        const depth = 145 + val - peel * 39 - (joint ? 47 : 0);
+        const depth = 145 + val * 1.23 - peel * 53 - (joint ? 47 : 0);
         for (let c = 0; c < 3; c++) {
             imgs[0].data[i * 4 + c] = base[c] + (stain[c] - base[c]) * peel + val;
             imgs[1].data[i * 4 + c] = depth;
-            imgs[2].data[i * 4 + c] = (kind === 'glass' ? 50 : kind === 'rust' ? 120 : 192) + peel * 49 + val;
+            imgs[2].data[i * 4 + c] = (kind === 'glass' ? 50 : kind === 'rust' ? 94 : 178) + peel * 66 + val * 1.24;
         }
         for (const img of imgs)
             img.data[i * 4 + 3] = 255;
@@ -78,7 +78,7 @@ export function surface(kind: Surface) {
     });
     map.colorSpace = T.SRGBColorSpace;
     const glass = kind === 'glass';
-    const mat = new T.MeshStandardMaterial({ map, bumpMap, roughnessMap, bumpScale: glass ? .002 : .035, metalness: kind === 'rust' ? .48 : .04, transparent: glass, opacity: glass ? .42 : 1, depthWrite: !glass });
+    const mat = new T.MeshStandardMaterial({ map, bumpMap, roughnessMap, bumpScale: glass ? .004 : .054, metalness: kind === 'rust' ? .65 : .04, transparent: glass, opacity: glass ? .42 : 1, depthWrite: !glass });
     cache.set(kind, mat);
     return mat;
 }

@@ -148,3 +148,57 @@ console.log('weapon and operator assembly passed')
  assert.equal(battle.room,null)
  console.log('mocked room, pose, fire, confirmation and exit passed')
 }
+// Upper body is independent of leg orientation, including the yaw wrap boundary.
+{
+ const m=operator()
+ const pose={yaw:1.2,pitch:1.1,lean:.5,low:false,dash:false,speed:0}
+ m.animate(pose,.03,0)
+ assert.ok(m.waist.rotation.y>m.root.rotation.y)
+ for(let i=0;i<90;i++)m.animate(pose,1/60,0)
+ assert.equal(m.root.rotation.x,0);assert.equal(m.root.rotation.z,0)
+ assert.equal(m.legs[0].rotation.x,0)
+ assert.ok(m.waist.rotation.z<-.4&&m.head.rotation.x>.7)
+ m.root.rotation.y=Math.PI-.01
+ m.animate({...pose,yaw:-Math.PI+.01},.03,0)
+ assert.ok(m.root.rotation.y>Math.PI-.01)
+ m.fire();m.animate({...pose,run:true,speed:6},.03,6)
+ assert.ok(m.shoulders.position.z>0)
+ assert.notEqual(m.legs[0].rotation.x,m.legs[1].rotation.x)
+ for(let i=0;i<90;i++)m.animate({...pose,low:true},1/60,0)
+ assert.ok(m.legs[0].children[0].rotation.x< -2)
+ assert.equal(m.root.scale.y,1)
+ console.log('operator aim, yaw wrap, crouch and recoil passed')
+}
+// Run the workshop handlers with a minimal DOM and real local inventory logic.
+{
+ const nodes=new Map()
+ const element=()=>({children:[],classList:{toggle(){}},append(e){this.children.push(e)},replaceChildren(){this.children=[]},showModal(){this.open=true},close(){this.open=false;this.onclose()}})
+ const el=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)}
+ globalThis.document={getElementById:el,createElement:element}
+ deps['./vault']=vault
+ deps['../online/client']={}
+ const shop=deps['../profile/store']=run('profile/store')
+ deps['../weapons/stats']=run('weapons/stats')
+ deps['./preview']={preview(){}}
+ const {workshop}=run('ui/workshop')
+ for(const [page,slot] of [[1,0],[2,4]]){
+ workshop(page,0)
+ const balance=shop.profile.coins
+ await el('items').children[1].onclick()
+ assert.equal(el('purchase').open,true)
+ el('cancel').onclick()
+ assert.equal(shop.profile.coins,balance)
+ assert.equal(shop.kit(0)[slot],0)
+ await el('items').children[1].onclick()
+ await Promise.all([el('buy').onclick(),el('buy').onclick()])
+ assert.equal(shop.profile.coins,balance-25)
+ assert.equal(shop.kit(0)[slot],1)
+ await el('items').children[0].onclick()
+ await el('items').children[1].onclick()
+ assert.equal(shop.profile.coins,balance-25)
+ }
+ shop.profile.coins=0
+ await el('items').children[2].onclick()
+ assert.equal(el('buy').disabled,true)
+ console.log('workshop cancel, double submit, equip and insufficient funds passed')
+}

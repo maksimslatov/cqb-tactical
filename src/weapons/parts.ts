@@ -5,7 +5,7 @@ const colors = [0x20262a, 0xa78c62, 0x343b40, 0xa76943];
 const finishes = new Map<number, T.MeshStandardMaterial>();
 export function paint(i: number) {
     if (!finishes.has(i)) {
-        const mat = new T.MeshStandardMaterial({ color: colors[i], roughness: .63, metalness: .22 });
+        const mat = new T.MeshStandardMaterial({ color: colors[i], roughness: i === 2 ? .32 : .49, metalness: i === 1 ? .22 : .46 });
         if (i === 1 || i === 2) {
             const a = document.createElement('canvas');
             a.width = a.height = 128;

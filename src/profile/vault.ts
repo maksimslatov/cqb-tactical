@@ -13,8 +13,11 @@ async function keys(salt: Uint8Array<ArrayBuffer>) {
     const fallback = await crypto.subtle.importKey('raw', bytes(32), 'HKDF', false, ['deriveKey']);
     const key = await new Promise<CryptoKey>((resolve, reject) => {
         const store = db.transaction('keys', 'readwrite').objectStore('keys'), req = store.get(tag);
-        req.onsuccess = () => { if (!req.result)
-            store.put(fallback, tag); resolve(req.result || fallback); };
+        req.onsuccess = () => {
+            if (!req.result)
+                store.put(fallback, tag);
+            resolve(req.result || fallback);
+        };
         req.onerror = () => reject(req.error);
     });
     db.close();
