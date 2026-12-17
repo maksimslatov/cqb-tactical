@@ -31,6 +31,7 @@ export function resizeFilm() { composer.setPixelRatio(renderer.getPixelRatio());
 const prev = new T.Quaternion();
 export function render(active: boolean, dt: number) {
     weapon.enabled = active;
+    film.enabled = (document.getElementById("fx") as HTMLInputElement).checked;
     const q = prev.clone().invert().multiply(camera.quaternion);
     film.uniforms.motion.value.set(q.y, -q.x).multiplyScalar(.09).clampLength(0, .004);
     prev.copy(camera.quaternion);

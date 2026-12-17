@@ -1,10 +1,12 @@
+import { paint, accessories } from './parts';
 import * as T from 'three';
 import { box } from '../engine/core';
 export const overlay = new T.Scene(), view = new T.PerspectiveCamera(65, 1, .01, 4);
 const key = new T.DirectionalLight(0xdce6ed, 1.65);
 key.position.set(-2, 4, 1);
 overlay.add(key, new T.HemisphereLight(0xdce7ef, 0x766e60, .98));
-export function model(p: number) {
+export function model(i: number) {
+    const p = i === 4, length = [1, 1.12, .77, 1.32, 1][i];
     const root = new T.Group(), mag = new T.Group(), bolt = new T.Group();
     overlay.add(root);
     root.add(mag, bolt);
@@ -18,7 +20,7 @@ export function model(p: number) {
         m.position.set(0, 0, z);
         root.add(m);
     }
-    part(0, -.026, -.174, .083, .087, .285, p ? dark : sand);
+    const receiver = part(0, -.026, -.174, .083, .087, .285, p ? dark : sand);
     box(bolt, 0, .021, -.18, .079, .052, .286, metal);
     part(0, -.134, -.112, .069, .19, .087).rotation.x = -.19;
     box(mag, 0, -.161, p ? -.107 : -.255, .063, .214, p ? .076 : .096, metal);
@@ -47,16 +49,22 @@ export function model(p: number) {
         box(bolt, 0, .019, -.054 - i * .009, .082, .037, .004, dark);
     part(-.044, -.022, -.181, .013, .018, .057, metal);
     part(-.047, -.022, -.17, .014, .006, .013, 0xd67935);
-    const z = -.135;
-    part(0, .064, z, .09, .023, .099);
-    for (const x of [-.041, .041]) {
-        part(x, .11, z, .009, .079, .059);
-        part(x, .083, z, .016, .022, .068, metal);
+    const groups = accessories(root, end);
+    root.scale.z = length;
+    if (i === 1) {
+        mag.rotation.x = .24;
+        mag.scale.y = 1.17;
+        part(0, .056, -.39, .08, .012, .27, metal);
     }
-    part(0, .151, z, .091, .009, .059);
-    const dot = new T.Mesh(new T.SphereGeometry(.0025, 12, 8), new T.MeshBasicMaterial({ color: 0xff2b10 }));
-    dot.position.set(0, .111, z);
-    root.add(dot);
+    if (i === 2) {
+        mag.scale.set(.67, 1.32, .71);
+        part(0, -.086, -.31, .08, .13, .08, dark);
+    }
+    if (i === 3) {
+        mag.scale.y = .62;
+        part(.075, .025, -.091, .11, .021, .023, metal);
+        part(.121, .021, -.091, .034, .035, .034, dark);
+    }
     const flash = new T.Group();
     flash.position.z = end;
     root.add(flash);
@@ -69,5 +77,13 @@ export function model(p: number) {
         flash.add(m);
     }
     flash.visible = false;
-    return { root, mag, bolt, flash, mount };
+    function fit(v: number[]) {
+        groups.forEach((row, k) => row.forEach((g, j) => g.visible = j === v[k]));
+        receiver.material = paint(v[3]);
+        for (const m of root.children)
+            if (m instanceof T.Mesh && m.position.z === -.487)
+                m.material = receiver.material;
+        flash.position.z = end - (v[1] === 1 ? .16 : v[1] === 2 ? .047 : 0);
+    }
+    return { root, mag, bolt, flash, mount, fit, length };
 }

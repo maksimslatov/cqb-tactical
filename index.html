@@ -1,14 +1,37 @@
-<!doctype html><html lang="tr"><meta charset="utf-8"><title>Saha 07 • CQB</title>
-<body><main id="menu"><section>
-<small>◩ &nbsp; TAKTİK ANTRENMAN &nbsp; / &nbsp; CQB</small>
-<h1>SAHA <b>07</b></h1>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SAHA 07 • Operasyon</title></head>
+<body><main id="menu"><header><h1>SAHA <b>07</b></h1><div id="account">Sistem yükleniyor…</div></header>
+<nav id="nav"></nav>
+<section>
+<article>
+<small>01 / OPERASYON</small><h2>Görev seç</h2>
+<div id="setup">
+<label>Harita<select id="map"><option>07 · Antrenman</option><option>12 · Hangar</option><option>31 · Yerleşke</option></select></label>
+<label>Mod<select id="mode"><option>1v1</option><option>DM</option></select></label>
+<button id="host">Oda kur</button> <button id="list">Açık odalar</button>
+<div id="rooms"></div>
+<div class="row"><input id="code" placeholder="ODA KODU" maxlength="6"><button id="join">Katıl →</button></div></div>
+<div id="lobby" hidden><p id="roster"></p><button id="copy">Kodu kopyala</button> <button id="leave">Odadan çık</button></div>
+<button id="start" disabled>Hazırlanıyor…</button>
+<p>WASD hareket · Shift koş · C çömel / kay · X hamle<br>Q / E eğil · Boşluk zıpla · R doldur · F fener · 1–5 silah<br>Sol tık ateş · Sağ tık nişan · Tab skor · Esc menü</p>
+<button id="reset">Hedefleri sıfırla</button> <button id="identity">Hesap / Giriş</button></article>
+<article hidden><small>02 / TEÇHİZAT</small><h2>Cephanelik</h2>
+<label>Silah<select id="weapon"></select></label><div id="parts"></div><p id="stats"></p></article>
+<article hidden><small>03 / PERSONEL</small><h2>Operatör</h2><div id="outfit"></div></article>
+<article hidden><small>04 / TEDARİK</small><h2>Mağaza</h2><p>Her parça 25 coin. Satın aldığın parça otomatik takılır.</p><div id="shop"></div></article>
+<article hidden><small>05 / GLOBAL</small><h2>Liderlik</h2><button id="refresh">Yenile</button><pre id="leaders"></pre></article>
+<article hidden><small>06 / SİSTEM</small><h2>Ayarlar</h2>
 <label>Hassasiyet<input id="sens" type="range" min="2" max="30" value="10"></label>
-<label>Görüş açısı <span id="degrees">80°</span><input id="fov" type="range" min="60" max="110" value="80"></label>
+<label>Görüş <span id="degrees">80°</span><input id="fov" type="range" min="60" max="110" value="80"></label>
 <label>Ses<input id="volume" type="range" value="38"></label>
-<label>Silah<select id="weapon"><option>AR-30 · Otomatik</option><option>P-15 · Yarı otomatik</option></select></label>
 <label>Grafik<select id="quality"><option>Yüksek</option><option>Orta</option><option>Düşük</option></select></label>
-<p>WASD hareket · Shift koş · C / Ctrl çömel · Shift + C kay<br>Q / E eğil · Boşluk zıpla / tırman · R doldur · 1 / 2 silah<br>Sol tık ateş · Sağ tık nişan · F fener · Esc duraklat</p>
-<button id="reset">Hedefleri sıfırla</button> <button id="start" disabled>Yükleniyor…</button>
-</section></main>
-<div id="hud" hidden><div id="cross"> <i></i><i></i><i></i><i></i></div><div id="info"></div><div id="score"></div></div>
-<script type="module">import('/src/main.ts').catch(e=>{document.querySelector('p').textContent=e.message;console.error(e)})</script></body></html>
+<label>Bodycam efektleri<input type="checkbox" id="fx" checked></label><div id="bindings"></div></article>
+<article hidden><small>07 / KİMLİK</small><h2>Hesap</h2>
+<div id="auth"><input id="nick" placeholder="Çağrı adı" maxlength="18"><button id="guest">Hızlı misafir girişi</button>
+<input id="email" type="email" placeholder="E-posta"><input id="password" type="password" autocomplete="current-password" placeholder="Şifre">
+<button id="login">Giriş</button> <button id="signup">Kayıt ol</button></div>
+<button id="local">Çevrimdışı oyna</button><p>Yerel envanter ve bulut hesabı ayrı kaydedilir. Misafir oturumundan çıkarsan hesabına erişimini kaybedebilirsin.</p></article>
+<footer id="notice" role="status">Yerel antrenman ve çevrimiçi çatışma</footer></section>
+<aside hidden id="preview"></aside>
+</main>
+<div id="hud" hidden><div id="cross"><i></i><i></i><i></i><i></i></div><div id="info"></div><div id="score"></div><pre id="board" hidden></pre><div id="dead"></div></div>
+<script type="module">import('/src/main.ts').catch(e=>{document.querySelector('#notice').textContent=e.message;console.error(e)})</script></body></html>

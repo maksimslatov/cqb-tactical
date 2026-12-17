@@ -1,17 +1,23 @@
+import { menu, bindings, map, scoreboard } from './ui/menu';
+import { battle } from './online/battle';
+import { arena, switchArena, starts } from './world/arenas';
+import { teleport } from './player/controller';
+import { resetGuns, refit, zoom } from './weapons/system';
+import { profile } from './profile/store';
 import './ui/style.css';
 import { camera, scene, renderer, world, sun, init, damp } from './engine/core';
 import { state as s, keys, controller, look } from './player/controller';
-import { build, hits, plates, reset, sync } from './world/range';
+import { hits, plates, reset, sync } from './world/range';
 import { select, load, status, update } from './weapons/system';
 import { render, resizeFilm } from './engine/optics';
-import { toggle } from './engine/light';
+import { toggle, relight } from './engine/light';
 import { cover } from './player/cover';
 import { sound } from './audio/sound';
 const el = (id: string) => document.getElementById(id)!;
 const val = (id: string) => +(el(id) as HTMLInputElement).value;
 const weapon = el('weapon') as HTMLSelectElement, quality = el('quality') as HTMLSelectElement, start = el('start') as HTMLButtonElement;
 await init();
-build();
+switchArena(0);
 const move = controller();
 let active = false, dirty = true;
 renderer.autoClear = false;
@@ -36,33 +42,60 @@ sound.volume(val('volume') / 100);
 el('fov').oninput = () => el('degrees').textContent = val('fov') + '°';
 weapon.onchange = () => select(weapon.selectedIndex);
 el('reset').onclick = () => { reset(); dirty = true; el('reset').textContent = 'Hedefler hazır ✓'; };
+function stage(id: number, force = false) {
+    if (id === arena && !force)
+        return;
+    switchArena(id);
+    relight(id);
+    s.stage = id;
+    resetGuns();
+    refit();
+    const [x, z] = starts[id][0];
+    teleport(x, z);
+    dirty = true;
+}
+window.addEventListener('arena', () => { stage(battle.room!.arena, true); });
+window.addEventListener('spawn', resetGuns);
+menu();
+refit();
 start.disabled = false;
-start.textContent = 'Antrenmana başla';
-start.onclick = () => { void sound.start(); renderer.domElement.requestPointerLock(); };
+start.onclick = () => { if (!battle.room)
+    stage(map.selectedIndex); void sound.start(); renderer.domElement.requestPointerLock(); };
 document.onpointerlockchange = () => {
     active = document.pointerLockElement === renderer.domElement;
     el('menu').hidden = active;
     el('hud').hidden = !active;
     keys.clear();
     s.fire = s.tap = s.aim = false;
-    start.textContent = 'Devam et';
+    el('board').hidden = true;
+    dirty = true;
+    start.textContent = battle.room?.winner ? 'Maç tamamlandı' : 'Devam et';
     el('reset').textContent = 'Hedefleri sıfırla';
 };
+const resolveKey = (key: string) => Object.keys(bindings).find(k => bindings[k] === key) ?? (key === 'ControlLeft' || key === 'ControlRight' ? key : '');
 document.onkeydown = e => {
     if (!active || e.repeat)
         return;
     e.preventDefault();
-    keys.add(e.code);
-    if (e.code === 'KeyF') {
+    if (e.code === 'Tab') {
+        el('board').hidden = false;
+        return;
+    }
+    const code = resolveKey(e.code);
+    keys.add(code);
+    if (code === 'KeyF') {
         toggle();
         sound.click();
     }
-    if (e.code === 'KeyR')
+    if (code === 'KeyR')
         load();
-    if (['Digit1', 'Digit2'].includes(e.code))
-        select(weapon.selectedIndex = e.code === 'Digit1' ? 0 : 1);
+    if (/^Digit[1-5]$/.test(code)) {
+        weapon.selectedIndex = Number(code.slice(-1)) - 1;
+        weapon.dispatchEvent(new Event('change'));
+    }
 };
-document.onkeyup = e => keys.delete(e.code);
+document.onkeyup = e => { keys.delete(resolveKey(e.code)); if (e.code === 'Tab')
+    el('board').hidden = true; };
 document.onmousemove = e => {
     if (!active)
         return;
@@ -92,7 +125,12 @@ let last = performance.now(), acc = 0;
 function frame(now: number) {
     const dt = Math.min(.06, (now - last) / 1000);
     last = now;
+    battle.tick(dt, status().index, active);
     if (active) {
+        el('board').textContent = battle.room ? scoreboard() : profile.name + ' · ' + profile.coins + ' ₵';
+        el('dead').textContent = battle.alive ? '' : battle.room?.winner ? 'Maç tamamlandı' : 'Yeniden doğuyorsun…';
+    }
+    if (active && battle.alive) {
         acc += dt;
         while (acc >= 1 / 90) {
             world.timestep = 1 / 90;
@@ -103,16 +141,16 @@ function frame(now: number) {
         sync();
         update(dt);
         const w = status();
-        camera.fov = damp(camera.fov, val('fov') * (1 - .32 * s.ads) + (s.run ? 5 : 0), 15, dt);
+        camera.fov = damp(camera.fov, val('fov') * (1 - (1 - 1 / zoom()) * s.ads) + (s.run ? 5 : 0), 15, dt);
         camera.updateProjectionMatrix();
         el('cross').style.setProperty('--gap', w.gap + 'px');
         el('cross').style.opacity = String(1 - s.ads);
         el('info').innerHTML = (cover.blocked ? 'NAMLU KAPALI' : cover.extension > .4 ? 'SİPER' : w.reload ? 'DOLDURULUYOR' : s.pose) + ' &nbsp; ' + weapon.selectedOptions[0].text + '<br><strong>' + w.ammo + '</strong> / ' + w.max;
-        el('score').textContent = 'HEDEF  ' + hits + ' / ' + plates.size;
+        el('score').textContent = (battle.me ? 'HP ' + battle.me.hp + ' · ' + battle.me.kills + 'K / ' + battle.me.deaths + 'D' : arena === 0 ? 'HEDEF ' + hits + ' / ' + plates.size : 'KEŞİF') + ' · ' + Math.floor(s.stamina) + '% · ' + profile.coins + ' ₵' + (s.cooldown ? ' · X ' + s.cooldown.toFixed(1) : '');
     }
     if (active || dirty) {
         dirty = false;
-        render(active, dt);
+        render(active && battle.alive, dt);
     }
     requestAnimationFrame(frame);
 }

@@ -61,3 +61,90 @@ for(let i=0;i<246;i++){
 }
 console.log('upper floor',stair.translation())
 assert.ok(stair.translation().y>3.85)
+// Exercise the actual arena switcher on a clean physics world.
+const game=new R.World({x:0,y:-16,z:0})
+deps['../engine/core'].world=game
+deps['./ruins']=run('world/ruins')
+deps['./range']=run('world/range')
+const arenas=run('world/arenas')
+for(const n of [0,1,2,0]){
+ arenas.switchArena(n)
+ for(const [x,z] of arenas.starts[n]){
+ const p={x,y:1.02,z}
+ assert.ok(game.castRay(new R.Ray(p,{x:0,y:-1,z:0}),1.3,true),'missing ground')
+ const col=game.intersectionWithShape(p,{x:0,y:0,z:0,w:1},new R.Capsule(.58,.28))
+ assert.ok(!col,'blocked spawn '+[n,x,z])
+ }
+ console.log('arena',n,'spawn checks passed')
+}
+// Non-extractable key storage and browser storage are simulated, Web Crypto is real.
+function storage(){
+ const map=new Map()
+ return {getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)}
+}
+globalThis.sessionStorage=storage()
+globalThis.localStorage=storage()
+const keys=new Map()
+function request(result){
+ const req={result}
+ queueMicrotask(()=>req.onsuccess())
+ return req
+}
+globalThis.indexedDB={open:()=>request({close(){},transaction:()=>({objectStore:()=>({get:k=>request(keys.get(k)),put:(v,k)=>keys.set(k,v)})})})}
+const vault=run('profile/vault')
+await vault.saveLocal({coins:211})
+assert.equal((await vault.readLocal()).value.coins,211)
+const tag='saha07.v2',old=localStorage.getItem(tag)
+localStorage.setItem(tag,old.replace(/^./,old[0]==='A'?'B':'A'))
+assert.equal(await vault.readLocal(),undefined)
+assert.equal(localStorage.getItem(tag),undefined)
+localStorage.setItem(tag,old);sessionStorage.setItem(tag,String(Date.now()+10000))
+assert.equal(await vault.readLocal(),undefined)
+console.log('vault round trip, tamper and replay checks passed')
+deps['../world/materials']=deps['./materials']
+deps['./parts']=deps['../weapons/parts']=run('weapons/parts')
+const {model}=run('weapons/model')
+const {operator}=run('player/operator')
+for(let i=0;i<5;i++){
+ const gun=model(i),op=operator()
+ for(let optic=0;optic<5;optic++){
+ const values=[optic,optic%3,optic%3,optic%4,1,1,2,2]
+ gun.fit(values);op.dress(values,i)
+ assert.ok(gun.flash.position.z<0)
+ }
+}
+console.log('weapon and operator assembly passed')
+// In-memory transport test. The database, RLS and real sockets require a Supabase project.
+{
+ const calls=[],events={},room={code:'A012BC',arena:1,mode:'1v1',winner:null,expires:new Date(Date.now()+90000).toISOString()}
+ const rows=['local','other'].map((player,seat)=>({name:player,player,seat,kills:0,deaths:0,hp:100}))
+ const channel={
+ on(type,filter,fn){events[filter.table||filter.event]=fn;return this},
+ subscribe(cb){cb('SUBSCRIBED')},track(){},presenceState(){return {}},send(o){calls.push(o.event)}
+ }
+ const db={channel:()=>channel,realtime:{setAuth:async()=>{}},removeChannel(){},
+ from:()=>({select(){return this},eq(){return this},order(){return {data:rows}},maybeSingle(){return {data:room}}})}
+ deps['./client']={db,rpc:async(name)=>{calls.push(name);return room}}
+ deps['../profile/store']={uid:'local',kit:()=>Array(8).fill(0),choices:Array(8).fill(['ok']),notify(){},refresh:async()=>{}}
+ deps['../player/operator']=run('player/operator')
+ deps['../player/controller']=player
+ deps['../player/cover']=cover
+ deps['../world/arenas']=arenas
+ globalThis.window=new EventTarget()
+ const interval=globalThis.setInterval;globalThis.setInterval=()=>0
+ const {battle}=run('online/battle')
+ globalThis.setInterval=interval
+ arenas.switchArena(1)
+ await battle.join('',1,'1v1')
+ assert.equal(battle.room.code,room.code)
+ camera.position.set(0,1.5,4)
+ events.pose({payload:{id:'other',gear:Array(8).fill(0),gun:0,x:0,y:1.5,z:0,pitch:0,yaw:0,low:false,dash:false,lean:0}})
+ battle.tick(.1,0,true);scene.updateMatrixWorld(true)
+ assert.ok(battle.fire(new T.Vector3(0,1.5,3),f,new T.Vector3(0,1.5,-5),0,false))
+ assert.ok(calls.includes('report_hit'))
+ events.hit_requests({new:{victim:'local',shooter:'other',room:room.code,life:0,path:[0,1.5,0,0,1.5,4],token:'test'}})
+ assert.ok(calls.includes('confirm_hit'))
+ await battle.leave()
+ assert.equal(battle.room,null)
+ console.log('mocked room, pose, fire, confirmation and exit passed')
+}

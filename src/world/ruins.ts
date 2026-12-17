@@ -86,7 +86,7 @@ export function ruins() {
         }
     }
     for (let i = 0; i < 36; i++) {
-        const h = .04 + .09 * Math.random();
-        block(-1 + Math.random() * 2, h / 2, 13.7 + Math.random() * 1.1, .18, h, .23);
+        const h = .04 + .09 * (i % 5) / 5;
+        block(-1 + ((i * 137 % 37) / 37) * 2, h / 2, 13.7 + ((i * 43 % 37) / 37) * 1.1, .18, h, .23);
     }
 }

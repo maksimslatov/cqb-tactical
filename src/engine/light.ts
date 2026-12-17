@@ -16,11 +16,13 @@ function shaft(r: number, end: number, len: number, alpha: number) {
     scene.add(m);
     return m;
 }
+const shafts: T.Mesh[] = [], pools: T.PointLight[] = [];
 const dust = new T.Group();
 scene.add(dust);
 for (const [x, y, z] of [[0, 5.98, 9], [-4.5, 2.17, 3], [4.5, 2.17, 3], [-4.5, 5.17, 3], [4.5, 5.17, 3]]) {
     const origin = new V(x, y, z), axis = new V(-.24, -1, .74).normalize();
     const beam = shaft(.63, 1.24, 3.55, .085);
+    shafts.push(beam);
     beam.position.copy(origin);
     beam.quaternion.setFromUnitVectors(new V(0, -1, 0), axis);
     const pts = Array.from({ length: 155 }, () => origin.clone().addScaledVector(axis, Math.random() * 2.5).add(new V(Math.random() - .5, -Math.random() * .44, Math.random() - .5)));
@@ -69,5 +71,19 @@ scene.add(sky);
 for (const [x, y, z] of [[0, 5.4, 9], [4.5, 2, 3.45], [-4.5, 2, 3.45], [-4.5, 5, 3.45], [4.5, 5, 3.45]]) {
     const light = new T.PointLight(0xddeeff, 2.2, 4.8);
     light.position.set(x, y, z);
+    pools.push(light);
     scene.add(light);
+}
+const places = [
+    [[0, 5.98, 9], [-4.5, 2.17, 3], [4.5, 2.17, 3], [-4.5, 5.17, 3], [4.5, 5.17, 3]],
+    [[0, 6.8, 0], [-5, 6.8, -1], [5, 6.8, -1], [-10, 6.8, 0], [10, 6.8, 0]],
+    [[0, 3.2, 0], [-18, 6, -17], [18, 6, -17], [-18, 6, 17], [18, 6, 17]]
+];
+export function relight(arena: number) {
+    places[arena].forEach(([x, y, z], i) => {
+        shafts[i].position.set(x, y, z);
+        pools[i].position.set(x, y - .6, z);
+        const [ox, oy, oz] = places[0][i];
+        dust.children[i].position.set(x - ox, y - oy, z - oz);
+    });
 }

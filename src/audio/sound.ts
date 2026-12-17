@@ -61,7 +61,13 @@ export const sound = {
     room: (indoor: boolean) => { inside = indoor; },
     start: () => ctx.resume(), volume: (n: number) => master.gain.setTargetAtTime(n, ctx.currentTime, .012),
     click,
-    shot(p: number) {
+    shot(p: number, quiet = false, volume = 1) {
+        if (quiet || volume < 1) {
+            rush(quiet ? 1250 : 8600, .21, (quiet ? .33 : 1.1) * volume);
+            thump(95, .18, .51 * volume);
+            ring(890, .05, .07 * volume, .04);
+            return;
+        }
         click();
         rush(13000, .095, 1.36, .006);
         rush(2100, .31, 1.2, .008);
